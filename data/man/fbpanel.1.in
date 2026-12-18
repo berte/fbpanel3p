@@ -1,9 +1,9 @@
 .\" man page originally for the Debian/GNU Linux system
 .TH FBPANEL "1" "May 2005" "fbpanel @project_version@" "User Commands"
 .SH NAME
-fbpanel \- desktop panel for X11
+fbpanel, fbpanel4 \- desktop panels for X11 and Wayland
 .SH SYNOPSIS
-.B fbpanel
+.B fbpanel | fbpanel4
 [\fIOPTION\fR]
 .br
 .SH DESCRIPTION
@@ -27,9 +27,14 @@ It features:
 \(bu system tray \- tray for XEMBED icons (aka docklets)
 .PP
 On X11, fbpanel requires a NETWM compliant window manager.
+On Wayland, fbpanel4 requires a compositor with layer shell.
+The taskbar uses wlr-foreign-toplevel-management. The pager uses
+ext-workspace-v1. The Wayland tray uses StatusNotifierItem over D-Bus.
+Set GDK_BACKEND to wayland or x11 to select a backend explicitly.
 You can run many instances of fbpanel each with its own configuration
 (see \fBOPTIONS\fR below).
 
+The GTK 4 program uses the same profiles and provides built-in plugins.
 Only one XEmbed tray manager can run per X screen.
 .PP
 The volume plugin controls the default PulseAudio or pipewire-pulse output.

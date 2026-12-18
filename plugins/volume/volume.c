@@ -19,8 +19,10 @@ typedef struct {
     gboolean muted;
     guint retry;
     GtkWidget *button, *image, *scale;
+#if GTK_MAJOR_VERSION == 3
     GtkWidget *popup;
     GtkPositionType side;
+#endif
 } Volume;
 
 static void connect_audio(Volume *v);
@@ -41,7 +43,11 @@ update(Volume *v)
     else
         icon = "audio-volume-high-symbolic";
 
+#if GTK_MAJOR_VERSION >= 4
+    gtk_image_set_from_icon_name(GTK_IMAGE(v->image), icon);
+#else
     gtk_image_set_from_icon_name(GTK_IMAGE(v->image), icon, GTK_ICON_SIZE_MENU);
+#endif
     if (ready) {
         g_autofree char *text = g_strdup_printf("Volume %d%%%s", v->level,
                                                v->muted ? " (muted)" : "");
@@ -166,7 +172,9 @@ volume_free(gpointer data)
     if (v->retry)
         g_source_remove(v->retry);
     disconnect_audio(v);
+#if GTK_MAJOR_VERSION == 3
     gtk_widget_destroy(v->popup);
+#endif
     pa_glib_mainloop_free(v->loop);
     g_free(v);
 }
@@ -200,6 +208,14 @@ toggle_mute(Volume *v)
     update(v);
 }
 
+#if GTK_MAJOR_VERSION >= 4
+static gboolean
+scrolled(GtkEventControllerScroll *controller, double dx, double dy, Volume *v)
+{
+    set_level(v, v->level + (dy < 0 ? VOLUME_STEP : -VOLUME_STEP));
+    return TRUE;
+}
+#else
 static gboolean
 hide_slider(GtkWidget *window, GdkEvent *event, gpointer data)
 {
@@ -254,6 +270,7 @@ pressed(GtkWidget *widget, GdkEventButton *event, Volume *v)
     toggle_mute(v);
     return TRUE;
 }
+#endif
 
 GtkWidget *
 volume_new(int size, GtkPositionType side)
@@ -268,6 +285,23 @@ volume_new(int size, GtkPositionType side)
     gtk_scale_set_digits(GTK_SCALE(v->scale), 0);
     gtk_range_set_inverted(GTK_RANGE(v->scale), TRUE);
     g_signal_connect(v->scale, "value-changed", G_CALLBACK(change_level), v);
+#if GTK_MAJOR_VERSION >= 4
+    v->button = gtk_menu_button_new();
+    GtkWidget *popover = gtk_popover_new();
+    gtk_menu_button_set_child(GTK_MENU_BUTTON(v->button), v->image);
+    gtk_menu_button_set_has_frame(GTK_MENU_BUTTON(v->button), FALSE);
+    gtk_popover_set_child(GTK_POPOVER(popover), v->scale);
+    GtkGesture *click = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_MIDDLE);
+    g_signal_connect_swapped(click, "pressed", G_CALLBACK(toggle_mute), v);
+    gtk_widget_add_controller(v->button, GTK_EVENT_CONTROLLER(click));
+    GtkEventController *scroll = gtk_event_controller_scroll_new(
+        GTK_EVENT_CONTROLLER_SCROLL_VERTICAL | GTK_EVENT_CONTROLLER_SCROLL_DISCRETE);
+    g_signal_connect(scroll, "scroll", G_CALLBACK(scrolled), v);
+    gtk_widget_add_controller(v->button, scroll);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(v->button), popover);
+    gtk_popover_set_position(GTK_POPOVER(popover), side);
+#else
     v->side = side;
     v->button = gtk_button_new();
     v->popup = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -293,6 +327,7 @@ volume_new(int size, GtkPositionType side)
     g_signal_connect(v->button, "scroll-event", G_CALLBACK(scrolled), v);
     g_signal_connect(v->button, "button-press-event", G_CALLBACK(pressed), v);
     gtk_widget_show_all(v->button);
+#endif
     gtk_image_set_pixel_size(GTK_IMAGE(v->image), size);
     g_object_set_data_full(G_OBJECT(v->button), "volume", v, volume_free);
     update(v);
@@ -300,6 +335,7 @@ volume_new(int size, GtkPositionType side)
     return v->button;
 }
 
+#if GTK_MAJOR_VERSION == 3
 #include "plugin.h"
 
 static int
@@ -330,3 +366,4 @@ static plugin_class class = {
     .destructor = volume_destructor,
 };
 static plugin_class *class_ptr = &class;
+#endif

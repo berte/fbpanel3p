@@ -1,0 +1,5 @@
+*.o
+*.d
+/fbpanel4
+/*-protocol.c
+/*-protocol.h
