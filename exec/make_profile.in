@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 
 umask 0077
 # new profile directory
@@ -29,30 +29,30 @@ fi
 # Create a profile from a system template.
 # $1 - system profile name
 # $2 - destination profile name
-function take_system_profile ()
+take_system_profile ()
 {
     [ -r "$spdir/$1" ] || return 1
 
     local browser terminal filer
     for browser in x-www-browser firefox opera; do
-        if which $browser 2> /dev/null > /dev/null; then
+        if command -v $browser 2> /dev/null > /dev/null; then
             opt="$opt -e s/x-www-browser/$browser/"
             break
         fi
     done
     for terminal in x-terminal urxvt gnome-terminal; do
-        if which $terminal 2> /dev/null > /dev/null; then
+        if command -v $terminal 2> /dev/null > /dev/null; then
             opt="$opt -e s/x-terminal/$terminal/"
             break
         fi
     done
     for filer in x-file-manager thunar pcmanfm rox; do
-        if which $filer 2> /dev/null > /dev/null; then
+        if command -v $filer 2> /dev/null > /dev/null; then
             opt="$opt -e s/x-file-manager/$filer/"
             break
         fi
     done
-    sed $opt < "$spdir/$1" > "$npdir/$2" || return 1
+    sed -e "" $opt < "$spdir/$1" > "$npdir/$2" || return 1
     echo "Using $spdir/$1 as template"
 }
 

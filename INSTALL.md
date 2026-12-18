@@ -1,6 +1,6 @@
 # Installation
 
-Build with a C compiler, GNU make, Python 3, Bash and pkg-config.
+Build with a C compiler, GNU make, Python 3 and pkg-config.
 Install the development packages for the selected backends.
 X11 builds need Xlib and Cairo with Xlib. Run them under an
 EWMH-compatible window manager.
@@ -44,3 +44,29 @@ su -c 'make install'
 The panel looks for profiles and images under the configured prefix.
 GTK 3 also loads plugins there. Run `make install` after building.
 For packaging, stage the files with `make install DESTDIR=/path/to/staging`.
+
+## FreeBSD and NetBSD
+
+Use GNU make (`gmake`) and put Python 3 and pkg-config on your path.
+On NetBSD, include the X11 and compiler sets. Install GTK 3 and GTK 4
+with the package manager so it sets up the image loaders and MIME database.
+
+To build both X11 panels and check the CPU, memory and network counters,
+run these commands from the source directory.
+
+```sh
+./configure --gtk=both --x11 --no-wayland --no-sound --prefix="$PWD/build"
+gmake
+gmake install
+cc tests/bsd.c -o build/bsd-test $(pkg-config --cflags --libs glib-2.0)
+./build/bsd-test
+```
+
+The memory monitor counts free and inactive pages as available.
+The network monitor selects the first active non-loopback interface
+and falls back to `lo0`. Set `interface` in the profile to select another one.
+Battery readings and the bundled `xlogout` script require Linux.
+
+With NetBSD 10.2 and Xvfb, GTK 4 can print `Xlib: sequence lost` during
+initialization. For a software-only test, run
+`GDK_DISABLE=gl,vulkan GSK_RENDERER=cairo ./build/bin/fbpanel4`.

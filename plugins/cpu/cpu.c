@@ -15,11 +15,8 @@
 
 //#define DEBUGPRN
 #include "dbg.h"
-#if defined(__FreeBSD__)
-#include <sys/types.h>
-#include <sys/time.h>
-#include <sys/resource.h>
-#include <sys/sysctl.h>
+#if defined(__FreeBSD__) || defined(__NetBSD__)
+#include "bsd.h"
 #endif
 
 struct cpu_stat {
@@ -53,29 +50,17 @@ cpu_get_load_real(struct cpu_stat *cpu)
     fclose(stat);
     return 0;
 }
-#elif defined __FreeBSD__
+#elif defined(__FreeBSD__) || defined(__NetBSD__)
 static int
 cpu_get_load_real(struct cpu_stat *cpu)
 {
-    static int mib[2] = { -1, -1 }, init = 0;
-    size_t j;
-    long ct[CPUSTATES];
+    cpu_tick ct[CPUSTATES];
 
-    memset(cpu, 0, sizeof(struct cpu_stat));
-    if (init == 0) {
-        j = 2;
-        if (sysctlnametomib("kern.cp_time", mib, &j) != 0)
-            return -1;
-
-        init = 1;
-    }
-
-    j = sizeof(ct);
-    if (sysctl(mib, 2, ct, &j, NULL, 0) != 0)
+    if (!cpu_ticks(ct))
         return -1;
     cpu->u = ct[CP_USER];
     cpu->n = ct[CP_NICE];
-    cpu->s = ct[CP_SYS];
+    cpu->s = ct[CP_SYS] + ct[CP_INTR];
     cpu->i = ct[CP_IDLE];
     cpu->w = 0;
 
@@ -83,7 +68,7 @@ cpu_get_load_real(struct cpu_stat *cpu)
 }
 #else
 static int
-cpu_get_load_real(struct cpu_stat *s)
+cpu_get_load_real(struct cpu_stat *cpu)
 {
     memset(cpu, 0, sizeof(struct cpu_stat));
     return 0;

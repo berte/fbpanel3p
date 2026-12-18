@@ -24,7 +24,6 @@
 #include <string.h>
 #include <sys/time.h>
 #include <time.h>
-#include <sys/sysinfo.h>
 #include <stdlib.h>
 
 #include "plugin.h"

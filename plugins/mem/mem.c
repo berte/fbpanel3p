@@ -113,6 +113,20 @@ mem_usage()
     stats.swap.total = mt[MT_SwapTotal].val;
     stats.swap.used = mt[MT_SwapTotal].val - mt[MT_SwapFree].val;
 }
+#elif defined(__FreeBSD__) || defined(__NetBSD__)
+#include "bsd.h"
+
+static void
+mem_usage(void)
+{
+    MemoryStats m;
+    if (!memory_stats(&m))
+        return;
+    stats.mem.total = m.total;
+    stats.mem.used = m.used;
+    stats.swap.total = m.swap_total;
+    stats.swap.used = m.swap_used;
+}
 #else
 static void
 mem_usage()

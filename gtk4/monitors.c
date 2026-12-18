@@ -9,9 +9,14 @@
 #define DEFAULT_RATE_KIB_S 100
 #define BATTERY_ICON_STEPS 8
 
+#if defined(__FreeBSD__) || defined(__NetBSD__)
+#include "../plugins/cpu/bsd.h"
+#include "../plugins/mem/bsd.h"
+#else
 /* /proc/stat includes guest time in user and nice already. */
 enum { CPU_USER, CPU_NICE, CPU_SYSTEM, CPU_IDLE, CPU_IOWAIT,
        CPU_IRQ, CPU_SOFTIRQ, CPU_STEAL, CPU_FIELDS };
+#endif
 
 typedef struct {
     GtkWidget *widget;
@@ -68,6 +73,13 @@ static void graph(GtkDrawingArea *area, cairo_t *cr, int width, int height, gpoi
 
 static void memory(double *mem, double *swap)
 {
+#if defined(__FreeBSD__) || defined(__NetBSD__)
+    MemoryStats m;
+    if (!memory_stats(&m))
+        return;
+    *mem = m.total ? (double)m.used / m.total : 0;
+    *swap = m.swap_total ? (double)m.swap_used / m.swap_total : 0;
+#else
     g_autofree char *contents = NULL;
     if (!g_file_get_contents("/proc/meminfo", &contents, NULL, NULL))
         return;
@@ -83,10 +95,19 @@ static void memory(double *mem, double *swap)
     }
     *mem = total ? 1.0 - (double)avail / total : 0;
     *swap = stotal ? 1.0 - (double)sfree / stotal : 0;
+#endif
 }
 
 static double cpu(Monitor *m)
 {
+#if defined(__FreeBSD__) || defined(__NetBSD__)
+    cpu_tick ticks[CPUSTATES];
+    if (!cpu_ticks(ticks))
+        return 0;
+    guint64 total = 0, idle = ticks[CP_IDLE];
+    for (int i = 0; i < CPUSTATES; i++)
+        total += ticks[i];
+#else
     g_autofree char *contents = NULL;
     if (!g_file_get_contents("/proc/stat", &contents, NULL, NULL))
         return 0;
@@ -98,6 +119,7 @@ static double cpu(Monitor *m)
         if (i == CPU_IDLE || i == CPU_IOWAIT)
             idle += ticks;
     }
+#endif
     double usage = total > m->previous[0] ?
         1.0 - (double)(idle - m->previous[1]) / (total - m->previous[0]) : 0;
     m->previous[0] = total;
@@ -119,15 +141,20 @@ static void network(Monitor *m, double *values)
 {
     gint64 now = g_get_monotonic_time();
     double rate[2] = {0};
+    guint64 bytes[2];
+#if defined(__FreeBSD__) || defined(__NetBSD__)
+    if (!network_bytes(m->interface, &bytes[0], &bytes[1]))
+        return;
+#else
     g_autofree char *dir = g_build_filename("/sys/class/net", m->interface, "statistics", NULL);
+    if (!read_number(dir, "tx_bytes", &bytes[0]) || !read_number(dir, "rx_bytes", &bytes[1]))
+        return;
+#endif
     for (int i = 0; i < 2; i++) {
-        guint64 bytes;
-        if (!read_number(dir, i ? "rx_bytes" : "tx_bytes", &bytes))
-            continue;
-        if (m->last_time && bytes >= m->previous[i] && now > m->last_time)
-            rate[i] = (bytes - m->previous[i]) * (double)G_TIME_SPAN_SECOND /
+        if (m->last_time && bytes[i] >= m->previous[i] && now > m->last_time)
+            rate[i] = (bytes[i] - m->previous[i]) * (double)G_TIME_SPAN_SECOND /
                 (now - m->last_time) / (double)BYTES_PER_KIB;
-        m->previous[i] = bytes;
+        m->previous[i] = bytes[i];
         values[i] = rate[i] / MAX(1, number(m->config, i ? "rxlimit" : "txlimit", DEFAULT_RATE_KIB_S));
     }
     m->last_time = now;

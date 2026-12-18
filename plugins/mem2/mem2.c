@@ -97,7 +97,7 @@ mem_usage(mem2_priv *c)
         mt[MT_Buffers].val + mt[MT_Cached].val + mt[MT_Slab].val));
     total[1] = (float)(mt[MT_SwapTotal].val - mt[MT_SwapFree].val);
     total_r[0] = (float)total[0] / mt[MT_MemTotal].val;
-    total_r[1] = (float)total[1] / mt[MT_SwapTotal].val;
+    total_r[1] = mt[MT_SwapTotal].val ? (float)total[1] / mt[MT_SwapTotal].val : 0;
 
     g_autofree char *tip = g_strdup_printf(
         "<b>Mem:</b> %d%%, %lu MB of %lu MB\n"
@@ -110,11 +110,30 @@ mem_usage(mem2_priv *c)
     RET(TRUE);
 
 }
+#elif defined(__FreeBSD__) || defined(__NetBSD__)
+#include "../mem/bsd.h"
+
+static int
+mem_usage(mem2_priv *c)
+{
+    MemoryStats m;
+    if (!memory_stats(&m))
+        return TRUE;
+    float load[] = {
+        m.total ? (float)m.used / m.total : 0,
+        m.swap_total ? (float)m.swap_used / m.swap_total : 0
+    };
+    k->add_tick(&c->chart, load);
+    g_autofree char *tip = g_strdup_printf("<b>Mem:</b> %d%%\n<b>Swap:</b> %d%%",
+        (int)(load[0] * 100), (int)(load[1] * 100));
+    gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, tip);
+    return TRUE;
+}
 #else
 static int
-mem_usage()
+mem_usage(mem2_priv *c)
 {
-   
+    return FALSE;
 }
 #endif
 

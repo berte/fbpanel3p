@@ -16,16 +16,6 @@
 //#define DEBUGPRN
 #include "dbg.h"
 
-#if defined(__FreeBSD__)
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <sys/sysctl.h>
-#include <sys/time.h>
-#include <net/if.h>
-#include <net/if_mib.h>
-#endif
-
-
 #define CHECK_PERIOD   2 /* second */
 
 struct net_stat {
@@ -37,9 +27,6 @@ typedef struct {
     struct net_stat net_prev;
     int timer;
     char *iface;
-#if defined(__FreeBSD__)
-    size_t ifmib_row;
-#endif
     gint max_tx;
     gint max_rx;
     gulong max;
@@ -53,8 +40,6 @@ static void net_destructor(plugin_instance *p);
 
 
 #if defined __linux__
-
-#define init_net_stats(x)
 
 static int
 net_get_load_real(net_priv *c, struct net_stat *net)
@@ -89,56 +74,17 @@ net_get_load_real(net_priv *c, struct net_stat *net)
     return 0;
 }
 
-#elif defined(__FreeBSD__)
-static void
-init_net_stats(net_priv *c)
-{
-    int count_mib[] = { CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_SYSTEM, IFMIB_IFCOUNT };
-    u_int count = 0;
-    struct ifmibdata ifmd;
-    size_t len = sizeof(count);
-
-    c->ifmib_row = 0;
-    if (sysctl(count_mib, G_N_ELEMENTS(count_mib), (void *)&count, &len, NULL, 0) != 0)
-        return;
-
-    for (u_int row = 1; row <= count; row++) {
-        int mib[] = { CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, row, IFDATA_GENERAL };
-        len = sizeof(ifmd);
-        if (sysctl(mib, G_N_ELEMENTS(mib), (void *)&ifmd, &len, NULL, 0) != 0)
-            continue;
-        if (strcmp(ifmd.ifmd_name, c->iface) == 0) {
-            c->ifmib_row = row;
-            break;
-        }
-    }
-}
-
+#elif defined(__FreeBSD__) || defined(__NetBSD__)
 static int
 net_get_load_real(net_priv *c, struct net_stat *net)
 {
-    int mib[] = {
-        CTL_NET,
-        PF_LINK,
-        NETLINK_GENERIC,
-        IFMIB_IFDATA,
-        c->ifmib_row,
-        IFDATA_GENERAL
-    };
-    struct ifmibdata ifmd;
-    size_t len = sizeof(ifmd);
-
-    if (!c->ifmib_row)
+    guint64 tx, rx;
+    if (!network_bytes(c->iface, &tx, &rx))
         return -1;
-
-    if (sysctl(mib, G_N_ELEMENTS(mib), &ifmd, &len, NULL, 0) != 0)
-        return -1;
-
-    net->tx = ifmd.ifmd_data.ifi_obytes;
-    net->rx = ifmd.ifmd_data.ifi_ibytes;
+    net->tx = tx;
+    net->rx = rx;
     return 0;
 }
-
 #endif
 
 static int
@@ -193,8 +139,6 @@ net_constructor(plugin_instance *p)
     XCG(p->xc, "TxLimit", &c->max_tx, int);
     XCG(p->xc, "TxColor", &c->colors[0], str);
     XCG(p->xc, "RxColor", &c->colors[1], str);
-
-    init_net_stats(c);
 
     c->max = c->max_rx + c->max_tx;
     k->set_rows(&c->chart, 2, c->colors);

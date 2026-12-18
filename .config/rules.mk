@@ -3,7 +3,7 @@
 #  environment checks                         #
 ###############################################
 
-SHELL=/bin/bash
+SHELL=/bin/sh
 
 .DEFAULT_GOAL := all
 
@@ -184,7 +184,6 @@ CLEANLIST += $(2).o $(2).d
 $(2).o : $(1) $(TOPDIR)/config.h
 	$(call summary,CC    ,$$@)
 	$Q$(CC) $(CFLAGS) $($(3)_cflags) -c -o $$@ $$< -MMD $(out)
-	$Qsed -i -e 's/\s\/\S\+/ /g' $(2).d
 endef
 
 define bin_rules
@@ -201,7 +200,8 @@ $(1) : $($(1)_obj)
 ifeq ($($(1)_install),)
 install : $(1)_install
 $(1)_install :
-	$Qinstall -D -m 755 -T $(1) $(DESTDIR)$(BINDIR)/$(1)
+	$Qinstall -d $(DESTDIR)$(BINDIR)
+	$Qinstall -m 755 $(1) $(DESTDIR)$(BINDIR)/
 endif
 endef
 
@@ -221,7 +221,8 @@ lib$(1).so :  $($(1)_obj)
 ifeq ($($(1)_install),)
 install : $(1)_install
 $(1)_install :
-	$Qinstall -D -m 755 -T lib$(1).so $(DESTDIR)$(LIBDIR)/lib$(1).so
+	$Qinstall -d $(DESTDIR)$(LIBDIR)
+	$Qinstall -m 755 lib$(1).so $(DESTDIR)$(LIBDIR)/
 endif
 endef
 
@@ -241,7 +242,8 @@ lib$(1).a : $($(1)_obj)
 ifeq ($($(1)_install),)
 install : $(1)_install
 $(1)_install :
-	$Qinstall -D -m 644 -T lib$(1).a $(DESTDIR)$(LIBDIR)/lib$(1).a
+	$Qinstall -d $(DESTDIR)$(LIBDIR)
+	$Qinstall -m 644 lib$(1).a $(DESTDIR)$(LIBDIR)/
 
 endif
 endef
