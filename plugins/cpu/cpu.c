@@ -11,6 +11,8 @@
 #include "misc.h"
 #include "../chart/chart.h"
 
+#define CPU_UPDATE_MS 1000
+
 //#define DEBUGPRN
 #include "dbg.h"
 #if defined(__FreeBSD__)
@@ -94,7 +96,6 @@ cpu_get_load(cpu_priv *c)
     gfloat a, b;
     struct cpu_stat cpu, cpu_diff;
     float total[1];
-    gchar buf[40];
 
     ENTER;
     memset(&cpu, 0, sizeof(cpu));
@@ -117,7 +118,7 @@ cpu_get_load(cpu_priv *c)
 
 end:
     DBG("total=%f a=%f b=%f\n", total[0], a, b);
-    g_snprintf(buf, sizeof(buf), "<b>Cpu:</b> %d%%", (int)(total[0] * 100));
+    g_autofree char *buf = g_strdup_printf("<b>Cpu:</b> %d%%", (int)(total[0] * 100));
     gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, buf);
     k->add_tick(&c->chart, total);
     RET(TRUE);
@@ -140,7 +141,7 @@ cpu_constructor(plugin_instance *p)
     k->set_rows(&c->chart, 1, c->colors);
     gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, "<b>Cpu</b>");
     cpu_get_load(c);
-    c->timer = g_timeout_add(1000, (GSourceFunc) cpu_get_load, (gpointer) c);
+    c->timer = g_timeout_add(CPU_UPDATE_MS, (GSourceFunc) cpu_get_load, (gpointer) c);
     RET(1);
 }
 

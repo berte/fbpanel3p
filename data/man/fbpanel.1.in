@@ -1,15 +1,15 @@
 .\" man page originally for the Debian/GNU Linux system
-.TH FBPANEL "1" "May 2005" "fbpanel %%version%%" "User Commands"
+.TH FBPANEL "1" "May 2005" "fbpanel @project_version@" "User Commands"
 .SH NAME
-fbpanel \- a NETWM compliant lightweight GTK2-based panel for UNIX desktop.
+fbpanel \- desktop panel for X11
 .SH SYNOPSIS
 .B fbpanel
 [\fIOPTION\fR]
 .br
 .SH DESCRIPTION
 .PP
-fbpanel is desktop panel which provides graphical information and feedback about 
-desktop activity and allows interaction with the window manager. 
+fbpanel is desktop panel which provides graphical information and feedback about
+desktop activity and allows interaction with the window manager.
 It features:
 .HP
 \(bu taskbar \- shows a list of the managed windows (tasks)
@@ -18,7 +18,7 @@ It features:
 .HP
 \(bu launchbar \- buttons to quickly launch applications
 .HP
-\(bu show desktop \- button to iconify or shade all windows 
+\(bu show desktop \- button to iconify or shade all windows
 .HP
 \(bu image \- display an image
 .HP
@@ -26,12 +26,17 @@ It features:
 .HP
 \(bu system tray \- tray for XEMBED icons (aka docklets)
 .PP
-fbpanel requires NETWM (www.freedesktop.org) compliant window manager. 
+On X11, fbpanel requires a NETWM compliant window manager.
 You can run many instances of fbpanel each with its own configuration
 (see \fBOPTIONS\fR below).
 
-Most updated info about fbpanel can be found on its home page:
-http://fbpanel.sf.net/
+Only one XEmbed tray manager can run per X screen.
+.PP
+The volume plugin controls the default PulseAudio or pipewire-pulse output.
+Left-click to open the slider. Middle-click to toggle mute.
+Scroll to change the volume by two percentage points.
+.PP
+Send SIGUSR1 to reload the profile or SIGUSR2 to exit.
 
 .SH OPTIONS
 .TP
@@ -47,41 +52,37 @@ http://fbpanel.sf.net/
 \fB\--configure\fR
 \-- open configuration dialog
 .TP
-\fB\--profile <name>\fR 
-\-- use specified profile. The profile is loaded from the file ~/.fbpanel/<name>. 
-If that fails, fbpanel will load @DATADIR@/<name>. 
+\fB\--profile <name>\fR
+\-- use specified profile. The profile is loaded from the file ~/.config/fbpanel3/<name>.
+If that fails, fbpanel will load @datadir@/<name>.
 No -p option is equivalent to -p default
 .TP
-\fB\-h\fR 
+\fB\-h\fR
 \-- same as --help
 .TP
-\fB\-p\fR 
+\fB\-p\fR
 \-- same as --profile
 .TP
-\fB\-v\fR 
+\fB\-v\fR
 \-- same as --version
 .TP
-\fB\-C\fR 
+\fB\-C\fR
 \-- same as --configure
 
 .SH CUSTOMIZATION
-To change default settings, copy profile file to your home directory
-.br
-      mkdir -p ~/.fbpanel
-      cp @DATADIR@/default ~/.fbpanel
-.br
-and edit it. Default profile file contains comments and explanation inside,
-so it should be easy. For full list of options please visit fbpanel's home page.
+The first launch creates a profile under $XDG_CONFIG_HOME/fbpanel3.
+The default directory is ~/.config/fbpanel3.
+Edit the profile or open settings with Ctrl and the right mouse button.
 
 .SH FILES
 .TP
-@DATADIR@/
+@datadir@/
 Directory with system-wide resources and default settings
 .TP
-~/.fbpanel/
+~/.config/fbpanel3/
 Directory with the user's private profiles
 .TP
-~/.fbpanel/default
+~/.config/fbpanel3/default
 The user's default profile.
 .SH AUTHOR
 fbpanel was written by Anatoly Asviyan <aanatoly@users.sf.net>.

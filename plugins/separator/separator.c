@@ -15,7 +15,8 @@ separator_constructor(plugin_instance *p)
     GtkWidget *sep;
       
     ENTER;
-    sep = p->panel->my_separator_new();
+    sep = gtk_separator_new(p->panel->orientation == GTK_ORIENTATION_HORIZONTAL
+        ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
     gtk_container_add(GTK_CONTAINER(p->pwid), sep);
     gtk_widget_show_all(p->pwid);
     RET(1);

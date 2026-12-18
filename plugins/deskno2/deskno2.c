@@ -8,6 +8,8 @@
 #include "misc.h"
 #include "plugin.h"
 
+#define MAX_DESKTOPS 256
+
 //#define DEBUGPRN
 #include "dbg.h"
 
@@ -33,6 +35,8 @@ update_dno(GtkWidget *widget, deskno_priv *dc)
 {
     ENTER;
     dc->dno = fb_ev_current_desktop(fbev);
+    if (dc->dno < 0 || dc->dno >= dc->dnum)
+        dc->dno = 0;
     gtk_button_set_label(GTK_BUTTON(dc->main), dc->lnames[dc->dno]);
     
     RET();
@@ -44,7 +48,7 @@ update_all(GtkWidget *widget, deskno_priv *dc)
     int i;
     
     ENTER;
-    dc->dnum = fb_ev_number_of_desktops(fbev);
+    dc->dnum = CLAMP(fb_ev_number_of_desktops(fbev), 1, MAX_DESKTOPS);
     if (dc->dnames)
         g_strfreev (dc->dnames);
     if (dc->lnames)

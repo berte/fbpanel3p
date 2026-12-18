@@ -10,108 +10,35 @@
 #include "dbg.h"
 
 
-typedef struct {
-    plugin_instance plugin;
-    cairo_surface_t *pix;
-    void *mask;
-    GtkWidget *mainw;
-} image_priv;
-
-
+static int
+image_constructor(plugin_instance *p)
+{
+    gchar *name = NULL, *icon = NULL, *tooltip = NULL;
+    XCG(p->xc, "image", &name, str);
+    XCG(p->xc, "icon", &icon, str);
+    XCG(p->xc, "tooltip", &tooltip, str);
+    g_autofree gchar *file = expand_tilda(name);
+    int size = p->panel->max_elem_height;
+    gboolean row = p->panel->orientation == GTK_ORIENTATION_HORIZONTAL;
+    GtkWidget *image = fb_image_new(icon, file, row ? -1 : size, row ? size : -1);
+    gtk_container_add(GTK_CONTAINER(p->pwid), image);
+    if (tooltip)
+        gtk_widget_set_tooltip_markup(p->pwid, tooltip);
+    return 1;
+}
 
 static void
 image_destructor(plugin_instance *p)
 {
-    image_priv *img = (image_priv *) p;
-
-    ENTER;
-    gtk_widget_destroy(img->mainw);
-    if (img->mask)
-        g_object_unref(img->mask);
-    if (img->pix)
-        g_object_unref(img->pix);
-    RET();
 }
-
-static int
-image_constructor(plugin_instance *p)
-{
-    gchar *tooltip, *fname;
-    image_priv *img;
-    GdkPixbuf *gp, *gps;
-    GtkWidget *wid = NULL;
-    GError *err = NULL;
-    GtkContainer *container = NULL;
-    GList *list;
-    gpointer child;
-    
-    ENTER;
-    img = (image_priv *) p;
-    tooltip = fname = 0;
-    XCG(p->xc, "image", &fname, str);
-    XCG(p->xc, "tooltip", &tooltip, str);
-    fname = expand_tilda(fname);
-    
-    img->mainw = gtk_event_box_new();
-    
-    gtk_widget_show(img->mainw);
-    
-    //g_signal_connect(G_OBJECT(img->mainw), "expose_event", G_CALLBACK(gtk_widget_queue_draw), NULL);
-
-    gp = gdk_pixbuf_new_from_file(fname, &err);
-    
-    if (!gp) 
-    {
-        g_warning("image: can't read image %s\n", fname);
-        wid = gtk_label_new("?");
-    } 
-    else 
-    {
-        
-	float ratio;
-                  
-        ratio = (p->panel->orientation == GTK_ORIENTATION_HORIZONTAL) ?
-            	(float) (p->panel->ah - 2) / (float) gdk_pixbuf_get_height(gp)
-            	: (float) (p->panel->aw - 2) / (float) gdk_pixbuf_get_width(gp);
-
-	gps =  gdk_pixbuf_scale_simple (gp,
-              				ratio * ((float) gdk_pixbuf_get_width(gp)),
-              				ratio * ((float) gdk_pixbuf_get_height(gp)),
-              				GDK_INTERP_HYPER);
-       
-        //gdk_pixbuf_render_pixmap_and_mask(gps, &img->pix, &img->mask, 127);
-	gtk_container_add(container, wid);
-	list = gtk_container_get_children(container);
-	child = g_list_nth_data(list, 0);
-	gtk_fixed_put(child, gtk_image_new_from_pixbuf(gps), 0, 0);
-	gtk_widget_show_all(wid);
-        wid = gtk_image_new_from_pixbuf(gps);
-       	
-	g_list_free(list); 
-	g_object_unref(gp);
-        g_object_unref(gps);
-
-    }
-    gtk_widget_show(wid);
-    gtk_container_add(GTK_CONTAINER(img->mainw), wid);
-    gtk_container_set_border_width(GTK_CONTAINER(img->mainw), 0);
-    g_free(fname);
-    gtk_container_add(GTK_CONTAINER(p->pwid), img->mainw);
-    if (tooltip) {
-        gtk_widget_set_tooltip_markup(img->mainw, tooltip);
-        g_free(tooltip);
-    }
-    RET(1);
-}
-
 
 static plugin_class class = {
     .count       = 0,
     .type        = "image",
     .name        = "Show Image",
     .version     = "1.0",
-    .description = "Dispaly Image and Tooltip",
-    .priv_size   = sizeof(image_priv),
+    .description = "Display Image and Tooltip",
+    .priv_size   = sizeof(plugin_instance),
 
     .constructor = image_constructor,
     .destructor  = image_destructor,

@@ -69,10 +69,10 @@ my_button_pressed(GtkWidget *widget, GdkEventButton *event, btn *b )
 {
     ENTER;
 
-    GtkAllocation *allocation = g_new0 (GtkAllocation, 1);
-    gtk_widget_get_allocation(GTK_WIDGET(widget), allocation); 
+    GtkAllocation allocation;
+    gtk_widget_get_allocation(widget, &allocation);
 
-    if (event->type == GDK_BUTTON_PRESS && event->button == 3
+    if (event->type == GDK_BUTTON_PRESS && event->button == GDK_BUTTON_SECONDARY
         && event->state & GDK_CONTROL_MASK)
     {
         b->lb->discard_release_event = 1;
@@ -86,8 +86,8 @@ my_button_pressed(GtkWidget *widget, GdkEventButton *event, btn *b )
     g_assert(b != NULL);
     if (event->type == GDK_BUTTON_RELEASE)
     {
-        if ((event->x >=0 && event->x < allocation->width)
-            && (event->y >=0 && event->y < allocation->height))
+        if ((event->x >=0 && event->x < allocation.width)
+            && (event->y >=0 && event->y < allocation.height))
         {
             run_app(b->action);
         }
@@ -195,7 +195,7 @@ read_button(plugin_instance *p, xconf *xc)
     fname = expand_tilda(fname);
 
     button = fb_button_new(iname, fname, lb->iconsize,
-        lb->iconsize, 0x202020, NULL);
+        lb->iconsize, BUTTON_HIGHLIGHT, NULL);
 
     g_signal_connect (G_OBJECT (button), "button-release-event",
           G_CALLBACK (my_button_pressed), (gpointer) &lb->btns[lb->btn_num]);
@@ -213,7 +213,7 @@ read_button(plugin_instance *p, xconf *xc)
         G_CALLBACK (drag_data_received_cb),
         (gpointer) &lb->btns[lb->btn_num]);
 
-    gtk_box_pack_start(GTK_BOX(lb->box), button, FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(lb->box), button);
     gtk_widget_show(button);
 
     if (p->panel->transparent) 
@@ -232,62 +232,23 @@ read_button(plugin_instance *p, xconf *xc)
     RET(1);
 }
 
-static void
-launchbar_size_alloc(GtkWidget *widget, GtkAllocation *a,
-    launchbar_priv *lb)
-{
-    int dim;
-
-    ENTER;
-    if (lb->plugin.panel->orientation == GTK_ORIENTATION_HORIZONTAL) 
-        dim = a->height / lb->iconsize;
-    else
-        dim = a->width / lb->iconsize;
-    DBG("width=%d height=%d iconsize=%d -> dim=%d\n",
-        a->width, a->height, lb->iconsize, dim);
-    gtk_bar_set_dimension(GTK_BAR(lb->box), dim);
-    RET();
-}
-                                      
 static int
 launchbar_constructor(plugin_instance *p)
 {
     launchbar_priv *lb; 
     int i;
     xconf *pxc;
-    GtkWidget *ali = NULL;
-    GtkCssProvider *provider;
-    static gchar *launchbar_rc = "style 'launchbar-style'\n"
-        "{\n"
-        "GtkWidget::focus-line-width = 0\n"
-        "GtkWidget::focus-padding = 0\n"
-        "GtkButton::default-border = { 0, 0, 0, 0 }\n"
-        "GtkButton::default-outside-border = { 0, 0, 0, 0 }\n"
-        "}\n"
-        "widget '*' style 'launchbar-style'";
-   
     ENTER;
     lb = (launchbar_priv *) p;
     lb->iconsize = p->panel->max_elem_height;
     DBG("iconsize=%d\n", lb->iconsize);
 
     gtk_widget_set_name(p->pwid, "launchbar");
-    //gtk_rc_parse_string(launchbar_rc);
-    //get_button_spacing(&req, GTK_CONTAINER(p->pwid), "");
-    provider = gtk_css_provider_new();
-    gtk_css_provider_load_from_data (provider, launchbar_rc, -1, NULL);
-    gtk_style_context_add_provider(gtk_widget_get_style_context(ali),GTK_STYLE_PROVIDER (provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-    g_object_unref (provider);
-    //ali = gtk_alignment_new(0.5, 0.5, 0, 0); /*berte:TODO*/
-    g_signal_connect(G_OBJECT(ali), "size-allocate",
-        (GCallback) launchbar_size_alloc, lb);
-    gtk_container_set_border_width(GTK_CONTAINER(ali), 0);
-    gtk_container_add(GTK_CONTAINER(p->pwid), ali);
     lb->box = gtk_bar_new(p->panel->orientation, 0,
         lb->iconsize, lb->iconsize);
-    gtk_container_add(GTK_CONTAINER(ali), lb->box);
-    gtk_container_set_border_width(GTK_CONTAINER (lb->box), 0);
-    gtk_widget_show_all(ali);
+    gtk_bar_set_dimension(GTK_BAR(lb->box), p->panel->height / lb->iconsize);
+    gtk_container_add(GTK_CONTAINER(p->pwid), lb->box);
+    gtk_widget_show(lb->box);
     
     for (i = 0; (pxc = xconf_find(p->xc, "button", i)); i++)
         read_button(p, pxc);

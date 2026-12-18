@@ -2,11 +2,11 @@
 
 umask 0077
 # new profile directory
-npdir=~/.config/fbpanel
+npdir=${XDG_CONFIG_HOME:-$HOME/.config}/fbpanel3
 # old profile directory
 opdir=~/.fbpanel
 # system profile directory
-spdir=@datadir@
+spdir="@datadir@"
 # if profile name was not set, use  'default'
 profile=${1:-default}
 
@@ -18,28 +18,15 @@ if [ -w "$npdir/$profile" ]; then
     exit 0
 fi
 
-# create profile
 echo "Creating profile '$profile' at $npdir/$profile"
-mkdir -p "$npdir"
-touch "$npdir/$profile" || exit 1
+mkdir -p "$npdir" || exit 1
 
-# if personal profile with same name exists, use it
-w="$w###############################################\n"
-w="$w# This configuration file is not used anymore.\n"
-w="$w# Now, all profiles are stored at\n#   $npdir.\n"
-w="$w# Edit them instead !!! \n"
-w="$w###############################################\n\n"
-
-if [ -r "$opdir/$profile" ]; then
-    cp -f "$opdir/$profile" "$npdir/$profile"
-    echo "Using old $opdir/$profile as template"
-    echo -e "$w" > "/tmp/$$-$profile"
-    cat "$opdir/$profile" >> "/tmp/$$-$profile"
-    mv "/tmp/$$-$profile" "$opdir/$profile"
-    exit 0
+if [ -f "$opdir/$profile" ]; then
+    cp "$opdir/$profile" "$npdir/$profile"
+    exit $?
 fi
 
-# Creates new profile using system profile as template
+# Create a profile from a system template.
 # $1 - system profile name
 # $2 - destination profile name
 function take_system_profile ()
@@ -65,9 +52,9 @@ function take_system_profile ()
             break
         fi
     done
-    sed $opt < "$spdir/$1" > "$npdir/$2"
+    sed $opt < "$spdir/$1" > "$npdir/$2" || return 1
     echo "Using $spdir/$1 as template"
 }
 
-take_system_profile $profile $profile || take_system_profile default $profile
+take_system_profile "$profile" "$profile" || take_system_profile default "$profile"
 

@@ -5,10 +5,9 @@
 
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
-//#include <X11/xpm.h>
+#include <cairo-xlib.h>
 
 #include <gdk-pixbuf/gdk-pixbuf.h>
-#include <gdk-pixbuf-xlib/gdk-pixbuf-xlib.h>
 #include <gdk/gdk.h>
 
 
@@ -16,8 +15,10 @@
 #include "panel.h"
 #include "misc.h"
 #include "plugin.h"
-#include "data/images/default.xpm"
 #include "gtkbar.h"
+#include "neticon.h"
+
+#define ICON_ONLY_WIDTH_PX 30
 
 /*
  * 2006.09.10 modified by Hong Jen Yee (PCMan) pcman.tw (AT) gmail.com
@@ -96,16 +97,16 @@ typedef struct _taskbar{
 } taskbar_priv;
 
 
-static gchar *taskbar_rc = "style 'taskbar-style'\n"
-"{\n"
-"GtkWidget::focus-line-width = 0\n"
-"GtkWidget::focus-padding = 0\n"
-"GtkButton::default-border = { 0, 0, 0, 0 }\n"
-"GtkButton::default-outside-border = { 0, 0, 0, 0 }\n"
-"GtkButton::default_border = { 0, 0, 0, 0 }\n"
-"GtkButton::default_outside_border = { 0, 0, 0, 0 }\n"
-"}\n"
-"widget '*.taskbar.*' style 'taskbar-style'";
+static void
+style_task_button(GtkWidget *button)
+{
+    GtkCssProvider *provider = gtk_css_provider_new();
+    gtk_css_provider_load_from_data(provider,
+        "button { min-width: 0; min-height: 0; padding: 0; margin: 0; }", -1, NULL);
+    gtk_style_context_add_provider(gtk_widget_get_style_context(button),
+        GTK_STYLE_PROVIDER(provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref(provider);
+}
 
 static gboolean use_net_active=FALSE;
 
@@ -248,278 +249,14 @@ del_task (taskbar_priv * tb, task *tk, int hdel)
 
 
 
-static GdkVisual*
-get_cmap (cairo_surface_t *pixmap)
-{
-  //GdkScreen *screen = gtk_widget_get_screen (pixmap);
-  GdkScreen *screen = gdk_screen_get_default();
-  GdkVisual *cmap = gdk_screen_get_rgba_visual (screen);
-  
-  ENTER;
-  //cmap = gdk_drawable_get_colormap (pixmap);
-  if (cmap)
-    g_object_ref (G_OBJECT (cmap));
-
-  if (cmap == NULL)
-    {
-      //if (gdk_drawable_get_depth (pixmap) == 1)
-      if (pixmap)
-        {
-          /* try null cmap */
-          cmap = NULL;
-        }
-      else
-        {
-          /* Try system cmap */
-          //*screen = gdk_drawable_get_screen (GDK_DRAWABLE (pixmap));
-          //cmap = gdk_screen_get_system_colormap (screen);
-          g_object_ref (G_OBJECT (cmap));
-        }
-    }
-
-  /* Be sure we aren't going to blow up due to visual mismatch */
-  //if (cmap &&
-      //(gdk_colormap_get_visual (cmap)->depth !=
-      // gdk_drawable_get_depth (pixmap)))
-    if (cmap)
-    cmap = NULL;
-
-  RET(cmap);
-}
-static GdkPixbuf*
-_wnck_gdk_pixbuf_get_from_pixmap (GdkPixbuf   *dest,
-                                  Pixmap       xpixmap,
-                                  int          src_x,
-                                  int          src_y,
-                                  int          dest_x,
-                                  int          dest_y,
-                                  int          width,
-                                  int          height)
-{
-    GdkWindow *window;
-    GdkPixbuf *retval;
-    GdkVisual *visual;
-
-    ENTER;
-    retval = NULL;
-
-    //surface = gdk_xid_table_lookup (xpixmap);
-    Window xWindow = GDK_ROOT_WINDOW ();
-    window = gdk_x11_window_lookup_for_display (gdk_display_get_default (),xWindow);
-
-    if (window)
-        g_object_ref (G_OBJECT (window));
-    //else
-      //  window = gdk_pixmap_foreign_new (xpixmap);
-
-    visual = get_cmap (NULL);
-
-    /* GDK is supposed to do this but doesn't in GTK 2.0.2,
-     * fixed in 2.0.3
-     */
-    //if (width < 0)
-      //  gdk_drawable_get_size (drawable, &width, NULL);
-    //if (height < 0)
-      //  gdk_drawable_get_size (drawable, NULL, &height);
-
-    //retval = gdk_pixbuf_get_from_drawable (dest, drawable, visual, src_x, src_y, dest_x, dest_y, width, height);
-    retval = gdk_pixbuf_get_from_window(window, 0, 0, width, height);
-
-    if (visual)
-        g_object_unref (G_OBJECT (window));
-    g_object_unref (G_OBJECT (visual));
-
-    RET(retval);
-}
-
-static GdkPixbuf*
-apply_mask (GdkPixbuf *pixbuf,
-            GdkPixbuf *mask)
-{
-  int w, h;
-  int i, j;
-  GdkPixbuf *with_alpha;
-  guchar *src;
-  guchar *dest;
-  int src_stride;
-  int dest_stride;
-
-  ENTER;
-  w = MIN (gdk_pixbuf_get_width (mask), gdk_pixbuf_get_width (pixbuf));
-  h = MIN (gdk_pixbuf_get_height (mask), gdk_pixbuf_get_height (pixbuf));
-
-  with_alpha = gdk_pixbuf_add_alpha (pixbuf, FALSE, 0, 0, 0);
-
-  dest = gdk_pixbuf_get_pixels (with_alpha);
-  src = gdk_pixbuf_get_pixels (mask);
-
-  dest_stride = gdk_pixbuf_get_rowstride (with_alpha);
-  src_stride = gdk_pixbuf_get_rowstride (mask);
-
-  i = 0;
-  while (i < h)
-    {
-      j = 0;
-      while (j < w)
-        {
-          guchar *s = src + i * src_stride + j * 3;
-          guchar *d = dest + i * dest_stride + j * 4;
-
-          /* s[0] == s[1] == s[2], they are 255 if the bit was set, 0
-           * otherwise
-           */
-          if (s[0] == 0)
-            d[3] = 0;   /* transparent */
-          else
-            d[3] = 255; /* opaque */
-
-          ++j;
-        }
-
-      ++i;
-    }
-
-  RET(with_alpha);
-}
-
-
-static void
-free_pixels (guchar *pixels, gpointer data)
-{
-    ENTER;
-    g_free (pixels);
-    RET();
-}
-
-
-static guchar *
-argbdata_to_pixdata (gulong *argb_data, int len)
-{
-    guchar *p, *ret;
-    int i;
-
-    ENTER;
-    ret = p = g_new (guchar, len * 4);
-    if (!ret)
-        RET(NULL);
-    /* One could speed this up a lot. */
-    i = 0;
-    while (i < len) {
-        guint32 argb;
-        guint32 rgba;
-
-        argb = argb_data[i];
-        rgba = (argb << 8) | (argb >> 24);
-
-        *p = rgba >> 24;
-        ++p;
-        *p = (rgba >> 16) & 0xff;
-        ++p;
-        *p = (rgba >> 8) & 0xff;
-        ++p;
-        *p = rgba & 0xff;
-        ++p;
-
-        ++i;
-    }
-    RET(ret);
-}
-
-#if 0
-GdkPixbuf *
-gdk_pixbuf_scale_ratio(GdkPixbuf *p, int width, int height, GdkInterpType itype)
-{
-    gfloat w, h, rw, rh;
-
-    w = gdk_pixbuf_get_width(p);
-    h = gdk_pixbuf_get_height(p);
-    rw = w / width;
-    rh = h / height;
-    if (rw > rh)
-        height = h / rw;
-    else
-        width =  w / rh;
-    return  gdk_pixbuf_scale_simple(p, width, height, itype);
-
-}
-#endif
-
-
-
 static GdkPixbuf *
-get_netwm_icon(Window tkwin, int iw, int ih)
+get_netwm_icon(Window window, int width, int height)
 {
-    gulong *data;
-    GdkPixbuf *ret = NULL;
-    int n;
-    guchar *p;
-    GdkPixbuf *src;
-    int w, h;
-
-    ENTER;
-    data = get_xaproperty(tkwin, a_NET_WM_ICON, XA_CARDINAL, &n);
-    if (!data)
-        RET(NULL);
-
-    /* loop through all icons in data to find best fit */
-    if (0) {
-        gulong *tmp;
-        int len;
-
-        len = n/sizeof(gulong);
-        tmp = data;
-        while (len > 2) {
-            int size = tmp[0] * tmp[1];
-            DBG("sub-icon: %dx%d %d bytes\n", tmp[0], tmp[1], size * 4);
-            len -= size + 2;
-            tmp += size;
-        }
-    }
-
-    if (0) {
-        int i, j, nn;
-
-        nn = MIN(10, n);
-        p = (guchar *) data;
-        for (i = 0; i < nn; i++) {
-            for (j = 0; j < sizeof(gulong); j++)
-                ERR("%02x ", (guint) p[i*sizeof(gulong) + j]);
-            ERR("\n");
-        }
-    }
-
-    /* check that data indeed represents icon in w + h + ARGB[] format
-     * with 16x16 dimension at least */
-    if (n < (16 * 16 + 1 + 1)) {
-        ERR("win %lx: icon is too small or broken (size=%d)\n", tkwin, n);
-        goto out;
-    }
-    w = data[0];
-    h = data[1];
-    /* check that sizes are in 64-256 range */
-    if (w < 16 || w > 256 || h < 16 || h > 256) {
-        ERR("win %lx: icon size (%d, %d) is not in 64-256 range\n",
-            tkwin, w, h);
-        goto out;
-    }
-
-    DBG("orig  %dx%d dest %dx%d\n", w, h, iw, ih);
-    p = argbdata_to_pixdata(data + 2, w * h);
-    if (!p)
-        goto out;
-    src = gdk_pixbuf_new_from_data (p, GDK_COLORSPACE_RGB, TRUE,
-        8, w, h, w * 4, free_pixels, NULL);
-    if (src == NULL)
-        goto out;
-    ret = src;
-    if (w != iw || h != ih) {
-        ret = gdk_pixbuf_scale_simple(src, iw, ih, GDK_INTERP_HYPER);
-        g_object_unref(src);
-    }
-
-out:
+    int count = 0;
+    gulong *data = get_xaproperty(window, a_NET_WM_ICON, XA_CARDINAL, &count);
+    GdkPixbuf *icon = data && count > 0 ? net_icon(data, count, width, height) : NULL;
     XFree(data);
-    RET(ret);
+    return icon;
 }
 
 static GdkPixbuf *
@@ -528,9 +265,10 @@ get_wm_icon(Window tkwin, int iw, int ih)
     XWMHints *hints;
     Pixmap xpixmap = None, xmask = None;
     Window win;
-    unsigned int w, h;
-    int sd;
-    GdkPixbuf *ret, *masked, *pixmap, *mask = NULL;
+    unsigned int w, h, border, depth;
+    int x, y;
+    Display *display = GDK_DISPLAY_XDISPLAY(gdk_display_get_default());
+    int screen = DefaultScreen(display);
 
     ENTER;
     hints = XGetWMHints(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), tkwin);
@@ -549,31 +287,28 @@ get_wm_icon(Window tkwin, int iw, int ih)
     if (xpixmap == None)
         RET(NULL);
 
-    if (!XGetGeometry (GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), xpixmap, &win, &sd, &sd, &w, &h,
-              (guint *)&sd, (guint *)&sd)) {
-        DBG("XGetGeometry failed for %x pixmap\n", (unsigned int)xpixmap);
-        RET(NULL);
-    }
-    DBG("tkwin=%x icon pixmap w=%d h=%d\n", tkwin, w, h);
-    pixmap = _wnck_gdk_pixbuf_get_from_pixmap (NULL, xpixmap, 0, 0, 0, 0, w, h);
-    if (!pixmap)
-        RET(NULL);
-    if (xmask != None && XGetGeometry (GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), xmask,
-              &win, &sd, &sd, &w, &h, (guint *)&sd, (guint *)&sd)) {
-        mask = _wnck_gdk_pixbuf_get_from_pixmap (NULL, xmask, 0, 0, 0, 0, w, h);
+    if (!XGetGeometry(display, xpixmap, &win, &x, &y, &w, &h, &border, &depth)
+        || depth != DefaultDepth(display, screen))
+        return NULL;
 
-        if (mask) {
-            masked = apply_mask (pixmap, mask);
-            g_object_unref (G_OBJECT (pixmap));
-            g_object_unref (G_OBJECT (mask));
-            pixmap = masked;
-        }
+    cairo_surface_t *source = cairo_xlib_surface_create(display, xpixmap,
+        DefaultVisual(display, screen), w, h);
+    cairo_surface_t *image = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, iw, ih);
+    cairo_t *cr = cairo_create(image);
+    cairo_scale(cr, (double)iw / w, (double)ih / h);
+    cairo_set_source_surface(cr, source, 0, 0);
+    if (xmask != None) {
+        cairo_surface_t *mask = cairo_xlib_surface_create_for_bitmap(display,
+            xmask, ScreenOfDisplay(display, screen), w, h);
+        cairo_mask_surface(cr, mask, 0, 0);
+        cairo_surface_destroy(mask);
+    } else {
+        cairo_paint(cr);
     }
-    if (!pixmap)
-        RET(NULL);
-    ret = gdk_pixbuf_scale_simple (pixmap, iw, ih, GDK_INTERP_TILES);
-    g_object_unref(pixmap);
-
+    cairo_destroy(cr);
+    GdkPixbuf *ret = gdk_pixbuf_get_from_surface(image, 0, 0, iw, ih);
+    cairo_surface_destroy(image);
+    cairo_surface_destroy(source);
     RET(ret);
 }
 
@@ -790,7 +525,7 @@ tk_callback_button_press_event(GtkWidget *widget, GdkEventButton *event,
     task *tk)
 {
     ENTER;
-    if (event->type == GDK_BUTTON_PRESS && event->button == 3
+    if (event->type == GDK_BUTTON_PRESS && event->button == GDK_BUTTON_SECONDARY
           && event->state & GDK_CONTROL_MASK) {
         tk->tb->discard_release_event = 1;
         gtk_propagate_event(tk->tb->bar, (GdkEvent *)event);
@@ -814,7 +549,7 @@ tk_callback_button_release_event(GtkWidget *widget, GdkEventButton *event,
     if ((event->type != GDK_BUTTON_RELEASE))
         RET(FALSE);
     DBG("win=%x\n", tk->win);
-    if (event->button == 1) {
+    if (event->button == GDK_BUTTON_PRIMARY) {
         if (tk->iconified)    {
             if(use_net_active) {
                 Xclimsg(tk->win, a_NET_ACTIVE_WINDOW, 2, event->time, 0, 0, 0);
@@ -841,12 +576,12 @@ tk_callback_button_release_event(GtkWidget *widget, GdkEventButton *event,
                 tk_raise_window( tk, event->time );
             }
         }
-    } else if (event->button == 2) {
+    } else if (event->button == GDK_BUTTON_MIDDLE) {
         Xclimsg(tk->win, a_NET_WM_STATE,
             2 /*a_NET_WM_STATE_TOGGLE*/,
             a_NET_WM_STATE_SHADED,
             0, 0, 0);
-    } else if (event->button == 3) {
+    } else if (event->button == GDK_BUTTON_SECONDARY) {
         /*
         XLowerWindow (GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), tk->win);
         DBG("XLowerWindow %x\n", tk->win);
@@ -920,7 +655,7 @@ tk_build_gui(taskbar_priv *tb, task *tk)
 
     /* button */
     tk->button = gtk_button_new();
-    //gtk_button_set_alignment(GTK_BUTTON(tk->button), 0.5, 0.5);
+    style_task_button(tk->button);
     gtk_widget_show(tk->button);
     gtk_container_set_border_width(GTK_CONTAINER(tk->button), 0);
     gtk_widget_add_events (tk->button, GDK_BUTTON_RELEASE_MASK
@@ -955,7 +690,7 @@ tk_build_gui(taskbar_priv *tb, task *tk)
     gtk_widget_set_margin_bottom(tk->image, 0);
 
     if (!tb->icons_only) {
-        w1 = gtk_box_new(FALSE, 1);
+        w1 = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 1);
         gtk_container_set_border_width(GTK_CONTAINER(w1), 0);
         gtk_box_pack_start(GTK_BOX(w1), tk->image, FALSE, FALSE, 0);
         tk->label = gtk_label_new(tk->iconified ? tk->iname : tk->name);
@@ -972,7 +707,7 @@ tk_build_gui(taskbar_priv *tb, task *tk)
     }
 
     gtk_container_add (GTK_CONTAINER (tk->button), w1);
-    gtk_box_pack_start(GTK_BOX(tb->bar), tk->button, FALSE, TRUE, 0);
+    gtk_container_add(GTK_CONTAINER(tb->bar), tk->button);
     //GTK_WIDGET_UNSET_FLAGS (tk->button, GTK_CAN_FOCUS);
     gtk_widget_set_can_focus(tk->button,FALSE);
     //GTK_WIDGET_UNSET_FLAGS (tk->button, GTK_CAN_DEFAULT);
@@ -1379,44 +1114,19 @@ tb_make_menu(GtkWidget *widget, taskbar_priv *tb)
 }
 
 static void
-taskbar_size_alloc(GtkWidget *widget, GtkAllocation *a,
-    taskbar_priv *tb)
-{
-    int dim;
-
-    ENTER;
-    if (tb->plugin.panel->orientation == GTK_ORIENTATION_HORIZONTAL)
-        dim = a->height / tb->task_height_max;
-    else
-        dim = a->width / tb->task_width_max;
-    DBG("width=%d height=%d task_height_max=%d -> dim=%d\n",
-        a->width, a->height, tb->task_height_max, dim);
-    gtk_bar_set_dimension(GTK_BAR(tb->bar), dim);
-    RET();
-}
-
-static void
 taskbar_build_gui(plugin_instance *p)
 {
     taskbar_priv *tb = (taskbar_priv *) p;
-    GtkWidget *ali;
-
-    ENTER;
-    if (p->panel->orientation == GTK_ORIENTATION_HORIZONTAL)
-        ali = gtk_alignment_new(0.0, 0.5, 0, 0);
-    else
-        ali = gtk_alignment_new(0.5, 0.0, 0, 0);
-    g_signal_connect(G_OBJECT(ali), "size-allocate", (GCallback) taskbar_size_alloc, tb);
-    gtk_container_set_border_width(GTK_CONTAINER(ali), 0);
-    gtk_container_add(GTK_CONTAINER(p->pwid), ali);
 
     tb->bar = gtk_bar_new(p->panel->orientation, tb->spacing,
         tb->task_height_max, tb->task_width_max);
-    gtk_container_set_border_width(GTK_CONTAINER(tb->bar), 0);
-    gtk_container_add(GTK_CONTAINER(ali), tb->bar);
-    gtk_widget_show_all(ali);
+    gtk_bar_set_dimension(GTK_BAR(tb->bar), p->panel->height / (p->panel->orientation == GTK_ORIENTATION_HORIZONTAL
+        ? tb->task_height_max : MAX(1, tb->task_width_max)));
+    gtk_container_add(GTK_CONTAINER(p->pwid), tb->bar);
+    gtk_widget_show(tb->bar);
 
-    tb->gen_pixbuf = gdk_pixbuf_new_from_xpm_data((const char **)icon_xpm);
+    tb->gen_pixbuf = fb_pixbuf_new(NULL, IMGPREFIX "/default.xpm",
+        tb->iconsize, tb->iconsize, TRUE);
 
     gdk_window_add_filter(NULL, (GdkFilterFunc)tb_event_filter, tb );
 
@@ -1471,8 +1181,12 @@ taskbar_constructor(plugin_instance *p)
 
     ENTER;
     tb = (taskbar_priv *) p;
-    gtk_rc_parse_string(taskbar_rc);
-    get_button_spacing(&req, GTK_CONTAINER(p->pwid), "");
+    GtkWidget *button = gtk_button_new();
+    style_task_button(button);
+    gtk_container_add(GTK_CONTAINER(p->pwid), button);
+    gtk_widget_show(button);
+    gtk_widget_get_preferred_size(button, &req, NULL);
+    gtk_widget_destroy(button);
     net_active_detect();
 
     tb->topxwin           = p->panel->topxwin;
@@ -1510,12 +1224,13 @@ taskbar_constructor(plugin_instance *p)
         if (tb->icons_only)
             tb->task_width_max = tb->iconsize + req.width;
     } else {
-        if (p->panel->aw <= 30)
+        if (p->panel->aw <= ICON_ONLY_WIDTH_PX)
             tb->icons_only = 1;
         tb->iconsize = MIN(p->panel->aw, tb->task_height_max) - req.height;
         if (tb->icons_only)
             tb->task_width_max = tb->iconsize + req.height;
     }
+    tb->iconsize = MAX(1, tb->iconsize);
     taskbar_build_gui(p);
     tb_net_client_list(NULL, tb);
     tb_display(tb);
@@ -1543,6 +1258,7 @@ taskbar_destructor(plugin_instance *p)
     g_hash_table_foreach_remove(tb->task_list, (GHRFunc) task_remove_every,
             NULL);
     g_hash_table_destroy(tb->task_list);
+    g_clear_object(&tb->gen_pixbuf);
     if (tb->wins)
         XFree(tb->wins);
     //gtk_widget_destroy(tb->bar); // destroy of p->pwid does it all

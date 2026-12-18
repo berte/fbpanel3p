@@ -69,7 +69,7 @@ static int
 mem_usage(mem2_priv *c)
 {
     FILE *fp;
-    char buf[160];
+    char buf[MEMINFO_LINE_SIZE];
     long unsigned int total[2];
     float total_r[2];
     int i;
@@ -99,14 +99,14 @@ mem_usage(mem2_priv *c)
     total_r[0] = (float)total[0] / mt[MT_MemTotal].val;
     total_r[1] = (float)total[1] / mt[MT_SwapTotal].val;
 
-    g_snprintf(buf, sizeof(buf),
+    g_autofree char *tip = g_strdup_printf(
         "<b>Mem:</b> %d%%, %lu MB of %lu MB\n"
         "<b>Swap:</b> %d%%, %lu MB of %lu MB",
-        (int)(total_r[0] * 100), total[0] >> 10, mt[MT_MemTotal].val >> 10,
-        (int)(total_r[1] * 100), total[1] >> 10, mt[MT_SwapTotal].val >> 10);
+        (int)(total_r[0] * 100), total[0] / KIB_PER_MIB, mt[MT_MemTotal].val / KIB_PER_MIB,
+        (int)(total_r[1] * 100), total[1] / KIB_PER_MIB, mt[MT_SwapTotal].val / KIB_PER_MIB);
 
     k->add_tick(&c->chart, total_r);
-    gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, buf);
+    gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, tip);
     RET(TRUE);
 
 }
@@ -142,7 +142,7 @@ mem2_constructor(plugin_instance *p)
     gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid,
         "<b>Memory</b>");
     mem_usage(c);
-    c->timer = g_timeout_add(CHECK_PERIOD * 1000,
+    c->timer = g_timeout_add(CHECK_PERIOD * MS_PER_SECOND,
         (GSourceFunc) mem_usage, (gpointer) c);
     RET(1);
 }

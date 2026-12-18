@@ -32,21 +32,17 @@
 #include "gtkbgbox.h"
 #include "chart.h"
 
+#define CHART_MAX_ROWS 9
+
 
 //#define DEBUGPRN
 #include "dbg.h"
 
 
 static void chart_add_tick(chart_priv *c, float *val);
-static void chart_draw(chart_priv *c);
 static void chart_size_allocate(GtkWidget *widget, GtkAllocation *a, chart_priv *c);
-static gint chart_expose_event(GtkWidget *widget, GdkEventExpose *event, chart_priv *c);
-
 static void chart_alloc_ticks(chart_priv *c);
 static void chart_free_ticks(chart_priv *c);
-static void chart_alloc_gcs(chart_priv *c, gchar *colors[]);
-static void chart_free_gcs(chart_priv *c);
-
 static void
 chart_add_tick(chart_priv *c, float *val)
 {
@@ -69,43 +65,26 @@ chart_add_tick(chart_priv *c, float *val)
     RET();
 }
 
-static void
-chart_draw(chart_priv *c)
+static gboolean
+chart_draw(GtkWidget *widget, cairo_t *cr, chart_priv *c)
 {
-    int j, i, y;
-    cairo_t *cr;
-    cairo_surface_t *surface;
-    GdkDrawingContext *content;
-   
-
-    content = gdk_window_begin_draw_frame(gtk_widget_get_window(c->da), cairo_region_create());
-    cr = gdk_drawing_context_get_cairo_context(content);
-
-    surface = gdk_window_create_similar_surface (gtk_widget_get_window (c->da),
-    						CAIRO_CONTENT_COLOR,
-						gtk_widget_get_allocated_width (c->da),
-						gtk_widget_get_allocated_height(c->da));
-
-    cairo_set_source_surface (cr, surface, 0, 0);
-    cairo_paint (cr);
-
-    ENTER;
     if (!c->ticks)
-        RET();
-    for (i = 1; i < c->w-1; i++) {
-        y = c->h-2;
-        for (j = 0; j < c->rows; j++) {
-            int val;
-	
-            val = c->ticks[j][(i + c->pos) % c->w];
-            if (val)
-                //gdk_draw_line(gtk_widget_get_window(c->da), c->gc_cpu[j], i, y, i, y - val);
-		cairo_move_to(cr, i, y);
-		cairo_line_to(cr, i, y - val);
-            y -= val;
+        return FALSE;
+    for (int i = 0; i < c->w; i++) {
+        int y = c->h;
+        for (int j = 0; j < c->rows; j++) {
+            int val = c->ticks[j][(i + c->pos) % c->w];
+            if (val) {
+                y -= val;
+                gdk_cairo_set_source_rgba(cr, &c->colors[j]);
+                cairo_rectangle(cr, i, y, 1, val);
+                cairo_fill(cr);
+            }
         }
     }
-    RET();
+    gtk_render_frame(gtk_widget_get_style_context(widget), cr,
+        c->fx, c->fy, c->fw, c->fh);
+    return FALSE;
 }
 
 static void
@@ -143,33 +122,6 @@ chart_size_allocate(GtkWidget *widget, GtkAllocation *a, chart_priv *c)
 }
 
 
-static gint
-chart_expose_event(GtkWidget *widget, GdkEventExpose *event, chart_priv *c)
-{
-    ENTER;
-
-    //gdk_window_clear(gtk_widget_get_window(widget));
-    cairo_t *cr = NULL;
-
-    chart_draw(c);
-
-    cr = gdk_drawing_context_get_cairo_context ( gdk_window_begin_draw_frame (gtk_widget_get_window(widget), NULL));
-    
-    GtkStyleContext *context = gtk_widget_get_style_context(widget);
-    gtk_style_context_add_provider(context, NULL, GTK_STYLE_PROVIDER_PRIORITY_USER);
-
-
-    gtk_render_frame(context, cr, c->fx, c->fy, c->fw, c->fh);
-
-
-#if 0
-    gdk_draw_rectangle(widget->window, 
-        widget->style->bg_gc[GTK_STATE_NORMAL],
-        FALSE, 0, 0, c->w-1, c->h-1);
-#endif    
-    RET(FALSE);
-}
-
 static void
 chart_alloc_ticks(chart_priv *c)
 {
@@ -206,61 +158,18 @@ chart_free_ticks(chart_priv *c)
 
 
 static void
-chart_alloc_gcs(chart_priv *c, gchar *colors[])
-{
-    int i;  
-    GdkRGBA color;
-
-    cairo_surface_t * surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 0, 0); 
-    cairo_t * cr = cairo_create(surface); //gdk_gc_new(GDK_DRAWABLE(b));
-    cairo_set_source_surface(cr, NULL, 0, 0);   
-
-
-    ENTER;
-    c->gc_cpu = g_new0( typeof(*c->gc_cpu), c->rows);
-    if (c->gc_cpu) {
-        for (i = 0; i < c->rows; i++) {
-            //c->gc_cpu[i] = gdk_gc_new(gtk_widget_get_window(c->plugin.panel->topgwin));
-            c->gc_cpu[i] = cr; //gdk_gc_new(gtk_widget_get_window(c->plugin.panel->topgwin));
-            //gdk_colormap_alloc_color( gdk_drawable_get_colormap(gtk_widget_get_window(c->plugin.panel->topgwin)), &color, FALSE, TRUE);
-	    //gdk_window_set_background (NULL, &color);
-            //gdk_gc_set_foreground(c->gc_cpu[i],  &color);
-            gdk_rgba_parse(&color, colors[i]);
-	    //gdk_window_set_background_rgba (gtk_widget_get_window(widget), color);
-	    gdk_window_show(gtk_widget_get_window(c->da));
-        }
-    }
-    RET();
-}
-
-
-
-static void
-chart_free_gcs(chart_priv *c)
-{
-    int i;  
-
-    ENTER;
-    if (c->gc_cpu) {
-        for (i = 0; i < c->rows; i++) 
-            g_object_unref(c->gc_cpu[i]);            
-        g_free(c->gc_cpu);
-        c->gc_cpu = NULL;
-    }
-    RET();
-}
-
-
-static void
 chart_set_rows(chart_priv *c, int num, gchar *colors[])
 {    
     ENTER;
-    g_assert(num > 0 && num < 10);
+    g_assert(num > 0 && num <= CHART_MAX_ROWS);
     chart_free_ticks(c);
-    chart_free_gcs(c);
+    g_clear_pointer(&c->colors, g_free);
     c->rows = num;
     chart_alloc_ticks(c);
-    chart_alloc_gcs(c, colors);
+    c->colors = g_new0(GdkRGBA, num);
+    for (int i = 0; i < num; i++)
+        if (!colors[i] || !gdk_rgba_parse(&c->colors[i], colors[i]))
+            gdk_rgba_parse(&c->colors[i], "black");
     RET();
 }
 
@@ -274,16 +183,19 @@ chart_constructor(plugin_instance *p)
     c = (chart_priv *) p;
     c->rows = 0;
     c->ticks = NULL;
-    c->gc_cpu = NULL;
+    c->colors = NULL;
     c->da = p->pwid;
 
-    gtk_widget_set_size_request(c->da, 40, 25);
+    if (p->panel->orientation == GTK_ORIENTATION_HORIZONTAL)
+        gtk_widget_set_size_request(c->da, CHART_DEFAULT_LENGTH_PX, -1);
+    else
+        gtk_widget_set_size_request(c->da, -1, CHART_DEFAULT_LENGTH_PX);
     //gtk_container_set_border_width (GTK_CONTAINER (p->pwid), 1);
     g_signal_connect (G_OBJECT (p->pwid), "size-allocate",
           G_CALLBACK (chart_size_allocate), (gpointer) c);
 
-    g_signal_connect_after (G_OBJECT (p->pwid), "expose-event",
-          G_CALLBACK (chart_expose_event), (gpointer) c);
+    g_signal_connect_after (G_OBJECT (p->pwid), "draw",
+          G_CALLBACK (chart_draw), (gpointer) c);
     
     RET(1);
 }
@@ -295,7 +207,7 @@ chart_destructor(plugin_instance *p)
 
     ENTER;
     chart_free_ticks(c);
-    chart_free_gcs(c);
+    g_clear_pointer(&c->colors, g_free);
     RET();
 }
 

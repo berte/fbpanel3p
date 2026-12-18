@@ -202,57 +202,6 @@ egg_tray_manager_plug_removed (GtkSocket       *socket,
     RET(FALSE);
 }
 
-static gboolean
-egg_tray_manager_socket_exposed (GtkWidget      *widget,
-      GdkEventExpose *event,
-      gpointer        user_data)
-{
-    GdkDrawingContext *drawing_context = NULL;
-    cairo_t* cr = NULL;
-
-    ENTER;
-    
-    drawing_context = gdk_window_begin_draw_frame (gtk_widget_get_window(widget), NULL);
-    cr = gdk_drawing_context_get_cairo_context (drawing_context);
-    //gdk_window_clear_area (widget->window, event->area.x, event->area.y, event->area.width, event->area.height);
-    cairo_paint(cr);
-    cairo_destroy(cr);
-    
-    RET(FALSE);
-}
-
-
-
-static void
-egg_tray_manager_make_socket_transparent (GtkWidget *widget,
-      gpointer   user_data)
-{
-    ENTER;
-    
-    //if (GTK_WIDGET_NO_WINDOW (widget))
-    if (gtk_widget_get_has_window (widget))
-        RET();
-    
-    //gdk_window_set_back_pixmap (widget->window, NULL, TRUE);
-    
-    RET();
-}
-
-
-
-static void
-egg_tray_manager_socket_style_set (GtkWidget *widget,
-      GtkStyle  *previous_style,
-      gpointer   user_data)
-{
-    ENTER;
-    //if (widget->window == NULL)
-    if (gtk_widget_get_window(widget) == NULL)
-        RET();
-    egg_tray_manager_make_socket_transparent(widget, user_data);
-    RET();
-}
-
 static void
 egg_tray_manager_handle_dock_request(EggTrayManager *manager,
     XClientMessageEvent  *xevent)
@@ -263,15 +212,6 @@ egg_tray_manager_handle_dock_request(EggTrayManager *manager,
     ENTER;
     socket = gtk_socket_new ();
     gtk_widget_set_app_paintable (socket, TRUE);
-    //gtk_widget_set_double_buffered (socket, FALSE);
-    gtk_widget_add_events (socket, GDK_EXPOSURE_MASK);
-    
-    g_signal_connect (socket, "realize",
-          G_CALLBACK (egg_tray_manager_make_socket_transparent), NULL);
-    g_signal_connect (socket, "expose_event",
-          G_CALLBACK (egg_tray_manager_socket_exposed), NULL);
-    g_signal_connect_after (socket, "style_set",
-          G_CALLBACK (egg_tray_manager_socket_style_set), NULL);
     gtk_widget_show (socket);
 
 
@@ -296,10 +236,10 @@ egg_tray_manager_handle_dock_request(EggTrayManager *manager,
         g_signal_connect(socket, "plug_removed",
               G_CALLBACK(egg_tray_manager_plug_removed), manager);
 
-        gdk_error_trap_push();
+        gdk_x11_display_error_trap_push(gdk_display_get_default());
         //XGetWindowAttributes(GDK_DISPLAY(), *window, &wa);
         XGetWindowAttributes(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), *window, &wa);
-        if (gdk_error_trap_pop()) {
+        if (gdk_x11_display_error_trap_pop(gdk_display_get_default())) {
             ERR("can't embed window %lx\n", xevent->data.l[2]);
             goto error;
         }
@@ -342,7 +282,7 @@ egg_tray_manager_handle_message_data (EggTrayManager       *manager,
       if (xevent->window == msg->window)
 	{
 	  /* Append the message */
-	  len = MIN (msg->remaining_len, 20);
+	  len = MIN (msg->remaining_len, (int)sizeof(xevent->data.b));
 
 	  memcpy ((msg->str + msg->len - msg->remaining_len),
 		  &xevent->data, len);
@@ -648,13 +588,13 @@ egg_tray_manager_get_child_title (EggTrayManager *manager,
   //atom = XInternAtom (GDK_DISPLAY (), "_NET_WM_NAME", False);
   atom = XInternAtom (GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), "_NET_WM_NAME", False);
   
-  gdk_error_trap_push();
+  gdk_x11_display_error_trap_push(gdk_display_get_default());
 
   //result = XGetWindowProperty (GDK_DISPLAY (), *child_window, atom, 0, G_MAXLONG, False, utf8_string, &type, &format, &nitems, &bytes_after, &tmp);
   result = XGetWindowProperty (GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), 
   			       *child_window, atom, 0, G_MAXLONG, False, utf8_string, &type, &format, &nitems, &bytes_after, &tmp);
   val = (gchar *) tmp;
-  if (gdk_error_trap_pop() || result != Success || type != utf8_string)
+  if (gdk_x11_display_error_trap_pop(gdk_display_get_default()) || result != Success || type != utf8_string)
     return NULL;
 
   if (format != 8 || nitems == 0) {

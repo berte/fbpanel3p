@@ -24,9 +24,7 @@ enum { POS_NONE, POS_START, POS_END };
 enum { HIDDEN, WAITING, VISIBLE };
 enum { LAYER_ABOVE, LAYER_BELOW };
 
-#define PANEL_HEIGHT_DEFAULT  26
-#define PANEL_HEIGHT_MAX      200
-#define PANEL_HEIGHT_MIN      16
+#include "defaults.h"
 
 #define IMGPREFIX  DATADIR "/images"
 
@@ -39,8 +37,6 @@ typedef struct _panel
     GtkWidget *box;               /* box that contains all plugins */
     GtkWidget *menu;              /* context menu */
     GtkRequisition requisition;
-    GtkWidget *(*my_box_new) (GtkOrientation orientation, gint spacing);
-    GtkWidget *(*my_separator_new) ();
 
     FbBg *bg;
     int alpha;
@@ -181,8 +177,7 @@ extern int verbose;
 extern gint force_quit;
 extern FbEv *fbev;
 extern GtkIconTheme *icon_theme;
-//#define FBPANEL_WIN(win)  gdk_window_lookup(win)
-#define FBPANEL_WIN(win)  gdk_x11_window_lookup_for_display(NULL,win)
+#define FBPANEL_WIN(win)  gdk_x11_window_lookup_for_display(gdk_display_get_default(), (win))
 void panel_set_wm_strut(panel *p);
 
 gchar *panel_get_profile(void);

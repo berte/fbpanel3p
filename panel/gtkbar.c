@@ -26,74 +26,93 @@
 #include <gtk/gtk.h>
 #include "gtkbar.h"
 
-//#define DEBUGPRN
-#include "dbg.h"
+G_DEFINE_TYPE(GtkBar, gtk_bar, GTK_TYPE_FIXED)
 
-#define MAX_CHILD_SIZE 150
-
-static void gtk_bar_class_init    (GtkBarClass   *klass);
-//static void gtk_bar_size_request  (GtkWidget *widget, GtkRequisition *requisition);
-static void gtk_bar_size_allocate (GtkWidget *widget, GtkAllocation  *allocation);
-//static gint gtk_bar_expose        (GtkWidget *widget, GdkEventExpose *event);
-float ceilf(float x);
-
-static GtkBoxClass *parent_class = NULL;
-
-GType
-gtk_bar_get_type (void)
+static void
+bar_grid(GtkBar *bar, GList *children, gint *rows, gint *cols)
 {
-    static GType bar_type = 0;
-
-    if (!bar_type)
-    {
-        static const GTypeInfo bar_info =
-            {
-                sizeof (GtkBarClass),
-                NULL,		/* base_init */
-                NULL,		/* base_finalize */
-                (GClassInitFunc) gtk_bar_class_init,
-                NULL,		/* class_finalize */
-                NULL,		/* class_data */
-                sizeof (GtkBar),
-                0,		/* n_preallocs */
-                NULL
-            };
-
-        bar_type = g_type_register_static (GTK_TYPE_BOX, "GtkBar",
-              &bar_info, 0);
-    }
-
-    return bar_type;
+    int count = 0;
+    for (GList *l = children; l; l = l->next)
+        if (gtk_widget_get_visible(l->data))
+            count++;
+    int dim = MIN(bar->dimension, count);
+    int length = dim ? (count + dim - 1) / dim : 0;
+    *rows = bar->orient == GTK_ORIENTATION_HORIZONTAL ? dim : length;
+    *cols = bar->orient == GTK_ORIENTATION_HORIZONTAL ? length : dim;
 }
 
 static void
-gtk_bar_class_init (GtkBarClass *class)
+bar_measure(GtkWidget *widget, GtkOrientation axis, gint *minimum, gint *natural)
 {
-    GtkWidgetClass *widget_class;
-
-    parent_class = g_type_class_peek_parent (class);
-    widget_class = (GtkWidgetClass*) class;
-
-    //widget_class->size_request = gtk_bar_size_request;
-    widget_class->size_allocate = gtk_bar_size_allocate;
-    //widget_class->expose_event = gtk_bar_expose;
-
+    GtkBar *bar = GTK_BAR(widget);
+    GList *children = gtk_container_get_children(GTK_CONTAINER(widget));
+    int rows, cols;
+    bar_grid(bar, children, &rows, &cols);
+    g_list_free(children);
+    int count = axis == GTK_ORIENTATION_HORIZONTAL ? cols : rows;
+    int size = axis == GTK_ORIENTATION_HORIZONTAL ? bar->child_width : bar->child_height;
+    *natural = count * size + MAX(0, count - 1) * bar->spacing;
+    *minimum = axis == bar->orient ? MIN(*natural, size) : *natural;
 }
 
-
-GtkWidget*
-gtk_bar_new(GtkOrientation orient, gint spacing,
-    gint child_height, gint child_width)
+static void
+bar_width(GtkWidget *widget, gint *minimum, gint *natural)
 {
-    GtkBar *bar;
+    bar_measure(widget, GTK_ORIENTATION_HORIZONTAL, minimum, natural);
+}
 
-    bar = g_object_new (GTK_TYPE_BAR, NULL);
-    //GTK_BOX (bar)->spacing = spacing;
+static void
+bar_height(GtkWidget *widget, gint *minimum, gint *natural)
+{
+    bar_measure(widget, GTK_ORIENTATION_VERTICAL, minimum, natural);
+}
+
+static void
+bar_allocate(GtkWidget *widget, GtkAllocation *a)
+{
+    GtkBar *bar = GTK_BAR(widget);
+    GList *children = gtk_container_get_children(GTK_CONTAINER(widget));
+    int rows, cols, i = 0;
+    gtk_widget_set_allocation(widget, a);
+    bar_grid(bar, children, &rows, &cols);
+    for (GList *l = children; l; l = l->next) {
+        if (!gtk_widget_get_visible(l->data))
+            continue;
+        GtkAllocation child;
+        child.width = CLAMP((a->width - (cols-1) * bar->spacing) / cols, 1, bar->child_width);
+        child.height = CLAMP((a->height - (rows-1) * bar->spacing) / rows, 1, bar->child_height);
+        child.x = a->x + (i % cols) * (child.width + bar->spacing);
+        child.y = a->y + (i / cols) * (child.height + bar->spacing);
+        gtk_widget_size_allocate(l->data, &child);
+        i++;
+    }
+    g_list_free(children);
+}
+
+static void
+gtk_bar_class_init(GtkBarClass *klass)
+{
+    GtkWidgetClass *widget = GTK_WIDGET_CLASS(klass);
+    widget->get_preferred_width = bar_width;
+    widget->get_preferred_height = bar_height;
+    widget->size_allocate = bar_allocate;
+}
+
+static void
+gtk_bar_init(GtkBar *bar)
+{
+    bar->dimension = 1;
+}
+
+GtkWidget *
+gtk_bar_new(GtkOrientation orient, gint spacing, gint child_height, gint child_width)
+{
+    GtkBar *bar = g_object_new(GTK_TYPE_BAR, NULL);
+    bar->spacing = MAX(0, spacing);
     bar->orient = orient;
     bar->child_width = MAX(1, child_width);
     bar->child_height = MAX(1, child_height);
-    bar->dimension = 1;
-    return (GtkWidget *)bar;
+    return GTK_WIDGET(bar);
 }
 
 void
@@ -101,157 +120,13 @@ gtk_bar_set_dimension(GtkBar *bar, gint dimension)
 {
     dimension = MAX(1, dimension);
     if (bar->dimension != dimension) {
-        bar->dimension = MAX(1, dimension);
+        bar->dimension = dimension;
         gtk_widget_queue_resize(GTK_WIDGET(bar));
     }
 }
 
-gint gtk_bar_get_dimension(GtkBar *bar)
+gint
+gtk_bar_get_dimension(GtkBar *bar)
 {
     return bar->dimension;
 }
-/*
-static void
-gtk_bar_size_request(GtkWidget *widget, GtkRequisition *requisition)
-{
-    //GtkBox *box = GTK_BOX(widget);
-    GtkBar *bar = GTK_BAR(widget);;
-    //gpointer child = NULL;
-    GList *children = NULL;
-    gint nvis_children, rows, cols, dim;
-
-    nvis_children = 0;
-    children = gtk_container_get_children(GTK_CONTAINER(widget)); //box->children;
-    while (children) {
-      //  child = children->data;
-        children = children->next;
-            nvis_children++;
-	//
-        //if (gtk_widget_get_visible(child->widget))	{
-         //   GtkRequisition child_requisition;
-
-            // Do not remove child request !!! Label's proper layout depends
-            // * on request running before alloc. 
-          //  gtk_widget_size_request(child->widget, &child_requisition);
-          //  nvis_children++;
-       // }
-	
-    }
-    DBG("nvis_children=%d\n", nvis_children);
-    if (!nvis_children) {
-        requisition->width = 2;
-        requisition->height = 2;
-        return;
-    }
-    dim = MIN(bar->dimension, nvis_children);
-    if (bar->orient == GTK_ORIENTATION_HORIZONTAL) {
-        rows = dim;
-        cols = (gint) ceilf((float) nvis_children / rows);
-    } else {
-        cols = dim;
-        rows = (gint) ceilf((float) nvis_children / cols);
-    }
-
-    requisition->width = bar->child_width * cols  +  (cols - 1);
-    requisition->height = bar->child_height * rows + (rows - 1);
-    DBG("width=%d, height=%d\n", requisition->width, requisition->height);
-}
-*/
-
-static void
-gtk_bar_size_allocate(GtkWidget *widget, GtkAllocation *allocation)
-{
-    //GtkBox *box;
-    GtkBar *bar;
-    gpointer child;
-    GList *children;
-    GtkAllocation child_allocation;
-    gint nvis_children, tmp, rows, cols, dim;
-
-    ENTER;
-    DBG("a.w=%d  a.h=%d\n", allocation->width, allocation->height);
-    //box = GTK_BOX (widget);
-    bar = GTK_BAR (widget);
-    //widget->allocation = *allocation;
-    gtk_widget_set_allocation(GTK_WIDGET(widget), allocation); 
-
-
-    nvis_children = 0;
-    children = gtk_container_get_children(GTK_CONTAINER(widget)); //box->children;
-    while (children) {
-        child = children->data;
-        children = children->next;
-
-        if (gtk_widget_get_visible( (GtkWidget*)(child) ))
-            nvis_children += 1;
-    }
-    gtk_widget_queue_draw(widget);
-    dim = MIN(bar->dimension, nvis_children);
-    if (nvis_children == 0)
-        RET();
-    if (bar->orient == GTK_ORIENTATION_HORIZONTAL) {
-        rows = dim;
-        cols = (gint) ceilf((float) nvis_children / rows);
-    } else {
-        cols = dim;
-        rows = (gint) ceilf((float) nvis_children / cols);
-    }
-    DBG("rows=%d cols=%d\n", rows, cols);
-    tmp = allocation->width - (cols - 1) ;//* box->spacing;
-    child_allocation.width = MIN(tmp / cols, bar->child_width);
-    tmp = allocation->height - (rows - 1) ;//* box->spacing;
-    child_allocation.height = MIN(tmp / rows, bar->child_height);
-
-    if (child_allocation.width < 1)
-        child_allocation.width = 1;
-    if (child_allocation.height < 1)
-        child_allocation.height = 1;
-    DBG("child alloc: width=%d height=%d\n",
-        child_allocation.width,
-        child_allocation.height);
-
-    child_allocation.x = allocation->x;
-    child_allocation.y = allocation->y;
-    children = gtk_container_get_children(GTK_CONTAINER(widget)); //box->children;
-    tmp = 0;
-    while (children) {
-        child = children->data;
-        children = children->next;
-
-        if (gtk_widget_get_visible( (GtkWidget*)(child) )) {
-            DBG("allocate x=%d y=%d\n", child_allocation.x,
-                child_allocation.y);
-            gtk_widget_size_allocate((GtkWidget*)(child), &child_allocation);
-            tmp++;
-            if (tmp == cols) {
-                child_allocation.x = allocation->x;
-                child_allocation.y += child_allocation.height ;//+ box->spacing;
-                tmp = 0;
-            } else {
-                child_allocation.x += child_allocation.width ;//+ box->spacing;
-            }
-        }
-    }
-    RET();
-}
-
-
-#if 0
-static gint
-gtk_bar_expose (GtkWidget *widget, GdkEventExpose *event)
-{
-    ENTER;
-
-    if (GTK_WIDGET_DRAWABLE (widget)) {
-        int w, h;
-
-        DBG("w, h = %d,%d\n", w, h);
-        if (!GTK_WIDGET_APP_PAINTABLE (widget))
-            gtk_paint_flat_box (widget->style, widget->window,
-                  widget->state, GTK_SHADOW_NONE,
-                  NULL /*&event->area*/, widget, NULL,
-                  0, 0, w, h);
-    }
-    RET(FALSE);
-}
-#endif

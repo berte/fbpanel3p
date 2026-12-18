@@ -5,7 +5,9 @@
 #include <string.h>
 #include <time.h>
 
-#include "panel.h"
+#include <libintl.h>
+#define _(s) gettext(s)
+#define c_(s) s
 #include "xconf.h"
 
 //#define DEBUGPRN
@@ -82,7 +84,7 @@ do_app_file(GHashTable *ht, const gchar *file)
 
     /* ignore program arguments */
     while ((dot = strchr(action, '%'))) {
-        if (dot[1] != '\0')
+        if (!dot[1]) { *dot = 0; break; } else
             dot[0] = dot[1] = ' ';
     }
     DBG("action: %s\n", action);
@@ -182,7 +184,7 @@ do_app_dir(GHashTable *ht, const gchar *dir)
     g_hash_table_insert(ht, (gpointer) dir, ht);
     if (g_chdir(dir))
     {
-        ERR("can't chdir to %s\n", dir);
+        DBG("can't chdir to %s\n", dir);
         goto out;
     }
     do_app_dir_real(ht, app_dir_name);

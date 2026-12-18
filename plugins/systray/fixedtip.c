@@ -37,7 +37,7 @@ button_press_handler (GtkWidget *tip,
 }
 
 static gboolean
-expose_handler (GtkTooltip *tooltip, cairo_t *cr)
+expose_handler (GtkWidget *widget, cairo_t *cr, gpointer data)
 {
     //gtk_paint_flat_box (tip->style, tip->window, GTK_STATE_NORMAL, GTK_SHADOW_OUT, NULL, tip, "tooltip", 0, 0, -1, -1);
     GtkStyleContext *context;
@@ -74,22 +74,13 @@ fixed_tip_show (int screen_number,
   if (tip == NULL)
     {      
       tip = gtk_window_new (GTK_WINDOW_POPUP);
-#ifdef HAVE_GTK_MULTIHEAD
-      {
-        GdkScreen *gdk_screen;
+      GdkRectangle geometry;
+      GdkDisplay *display = gtk_widget_get_display(tip);
+      gdk_monitor_get_geometry(gdk_display_get_monitor_at_point(display, root_x, root_y),
+          &geometry);
+      screen_width = geometry.x + geometry.width;
+      screen_height = geometry.y + geometry.height;
 
-        gdk_screen = gdk_display_get_screen (gdk_get_default_display (), screen_number);
-        gtk_window_set_screen (GTK_WINDOW (tip),  gdk_screen);
-        screen_width = gdk_screen_get_width (gdk_screen);
-        screen_height = gdk_screen_get_height (gdk_screen);
-      }
-#else
-      //screen_width = gdk_screen_width ();
-      //screen_height = gdk_screen_height ();      
-    	screen_width = gtk_widget_get_allocated_width (tip);
-    	screen_height = gtk_widget_get_allocated_height (tip);
-#endif
-      
       gtk_widget_set_app_paintable (tip, TRUE);
       //gtk_window_set_policy (GTK_WINDOW (tip), FALSE, FALSE, TRUE);
       gtk_window_set_resizable(GTK_WINDOW (tip), FALSE);
@@ -97,7 +88,7 @@ fixed_tip_show (int screen_number,
       gtk_container_set_border_width (GTK_CONTAINER (tip), 4);
 
       g_signal_connect (G_OBJECT (tip), 
-            "expose_event",
+            "draw",
             G_CALLBACK (expose_handler),
             NULL);
    

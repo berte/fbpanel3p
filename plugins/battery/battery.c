@@ -5,6 +5,8 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 
+#define BATTERY_UPDATE_MS 2000
+
 //#define DEBUGPRN
 #include "dbg.h"
 
@@ -66,14 +68,13 @@ battery_update_os(battery_priv *c)
 static gboolean
 battery_update(battery_priv *c)
 {
-    gchar buf[50];
     gchar **i;
 
     ENTER;
     battery_update_os(c);
     if (c->exist) {
         i = c->charging ? batt_charging : batt_working;
-        g_snprintf(buf, sizeof(buf), "<b>Battery:</b> %d%%%s",
+        g_autofree char *buf = g_strdup_printf("<b>Battery:</b> %d%%%s",
             (int) c->level, c->charging ? "\nCharging" : "");
         gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, buf);
     } else {
@@ -98,7 +99,7 @@ battery_constructor(plugin_instance *p)
     if (!PLUGIN_CLASS(k)->constructor(p))
         RET(0);
     c = (battery_priv *) p;
-    c->timer = g_timeout_add(2000, (GSourceFunc) battery_update, c);
+    c->timer = g_timeout_add(BATTERY_UPDATE_MS, (GSourceFunc) battery_update, c);
     battery_update(c);
     RET(1);
 }

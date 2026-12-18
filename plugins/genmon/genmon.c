@@ -24,6 +24,8 @@
 //#define DEBUG
 #include "dbg.h"
 
+#define COMMAND_LINE_SIZE 256
+
 #define FMT "<span size='%s' foreground='%s'>%s</span>"
 
 typedef struct {
@@ -41,13 +43,16 @@ static int
 text_update(genmon_priv *gm)
 {
     FILE *fp;  
-    char text[256];
+    char text[COMMAND_LINE_SIZE];
     char *markup;
     int len;
 
     ENTER;
     fp = popen(gm->command, "r");
-    if (fgets(text, sizeof(text), fp));
+    if (!fp)
+        return TRUE;
+    if (!fgets(text, sizeof(text), fp))
+        text[0] = 0;
     pclose(fp);
     len = strlen(text) - 1;
     if (len >= 0) {
@@ -85,7 +90,7 @@ genmon_constructor(plugin_instance *p)
     gm->time = 1;
     gm->textsize = "medium";
     gm->textcolor = "darkblue";
-    gm->max_text_len = 30;
+    gm->max_text_len = GENMON_DEFAULT_CHARS;
     
     XCG(p->xc, "Command", &gm->command, str);
     XCG(p->xc, "TextSize", &gm->textsize, str);
@@ -99,7 +104,7 @@ genmon_constructor(plugin_instance *p)
     gtk_container_set_border_width (GTK_CONTAINER (p->pwid), 1);
     gtk_container_add(GTK_CONTAINER(p->pwid), gm->main);
     gtk_widget_show_all(p->pwid);
-    gm->timer = g_timeout_add((guint) gm->time * 1000,
+    gm->timer = g_timeout_add((guint) gm->time * MS_PER_SECOND,
         (GSourceFunc) text_update, (gpointer) gm);
     
     RET(1);

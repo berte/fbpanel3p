@@ -2,6 +2,8 @@
 #ifndef _GCONF_H_
 #define _GCONF_H_
 
+#define SETTINGS_BORDER_PX 10
+
 #include <gtk/gtk.h>
 #include "panel.h"
 

@@ -49,12 +49,12 @@ typedef struct _GtkBgboxClass  GtkBgboxClass;
 
 struct _GtkBgbox
 {
-    GtkBin bin;
+    GtkEventBox bin;
 };
 
 struct _GtkBgboxClass
 {
-    GtkBinClass parent_class;
+    GtkEventBoxClass parent_class;
 };
 
 enum { BG_NONE, BG_STYLE, BG_ROOT, BG_INHERIT, BG_LAST };

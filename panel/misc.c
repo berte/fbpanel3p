@@ -294,7 +294,7 @@ get_utf8_property_list(Window win, Atom atom, int *count)
         if (val[nitems-1]) {
             result = nitems - (s - val);
             DBG("val does not ends by 0, moving last %d bytes\n", result);
-            g_memmove(s - 1, s, result);
+            memmove(s - 1, s, result);
             val[nitems-1] = 0;
             DBG("s=%s\n", s -1);
             retval[i] = g_strdup(s - 1);
@@ -318,7 +318,7 @@ get_xaproperty (Window win, Atom prop, Atom type, int *nitems)
 
     ENTER;
     prop_data = NULL;
-    if (XGetWindowProperty (gdk_x11_display_get_xdisplay(gdk_display_get_default()), win, prop, 0, 0x7fffffff, False,
+    if (XGetWindowProperty (gdk_x11_display_get_xdisplay(gdk_display_get_default()), win, prop, 0, G_MAXINT32, False,
               type, &type_ret, &format_ret, &items_ret,
               &after_ret, &prop_data) != Success)
         RET(NULL);
@@ -648,62 +648,19 @@ expand_tilda(gchar *file)
 }
 
 
-void
-get_button_spacing(GtkRequisition *req, GtkContainer *parent, gchar *name)
-{
-    GtkWidget *b;
-    //gint focus_width;
-    //gint focus_pad;
-
-    ENTER;
-    b = gtk_button_new();
-    gtk_widget_set_name(GTK_WIDGET(b), name);
-    gtk_widget_set_can_focus (b,TRUE);
-    gtk_widget_set_can_focus (b,TRUE);
-    gtk_container_set_border_width (GTK_CONTAINER (b), 0);
-
-    if (parent)
-        gtk_container_add(parent, b);
-
-    gtk_widget_show(b);
-    //gtk_widget_size_request(b, req);
-    gtk_widget_get_preferred_size(b, req, req);
-
-    gtk_widget_destroy(b);
-    RET();
-}
-
-
 guint32
 gcolor2rgb24(GdkRGBA *color)
 {
-    guint32 i;
-
-    ENTER;
-#ifdef DEBUGPRN
-    {
-        guint16 r, g, b;
-
-        r = (guint32)(color->red) * 0xFF / 0xFFFF;
-        g = (guint32)(color->green) * 0xFF / 0xFFFF;
-        b = (guint32)(color->blue) * 0xFF / 0xFFFF;
-        DBG("%x %x %x ==> %x %x %x\n", (guint32)color->red, (guint32)color->green, (guint32)color->blue, r, g, b);
-    }
-#endif
-    i = (guint32)(color->red * 0xFF / 0xFFFF) & 0xFF;
-    i <<= 8;
-    i |= (guint32)(color->green * 0xFF / 0xFFFF) & 0xFF;
-    i <<= 8;
-    i |= (guint32)(color->blue * 0xFF / 0xFFFF) & 0xFF;
-    DBG("i=%x\n", i);
-    RET(i);
+    return ((guint32)(color->red * 255 + 0.5) << 16)
+        | ((guint32)(color->green * 255 + 0.5) << 8)
+        | (guint32)(color->blue * 255 + 0.5);
 }
 
 gchar *
 gdk_color_to_RRGGBB(GdkRGBA *color)
 {
-    static gchar str[10]; // #RRGGBB + \0
-    g_sprintf(str, "#%02x%02x%02x", (guint32) color->red >> 8, (guint32)color->green >> 8, (guint32)color->blue >> 8);
+    static gchar str[8];
+    g_snprintf(str, sizeof(str), "#%06x", gcolor2rgb24(color));
     return str;
 }
 
@@ -714,8 +671,7 @@ menu_pos(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, GtkWidget *widget)
     GdkSeat 	*seat;
     GdkDevice 	*device;
 
-    GtkAllocation *allocation = g_new0 (GtkAllocation, 1);
-    gtk_widget_get_allocation(GTK_WIDGET(widget), allocation); 
+    GtkAllocation allocation;
 
     ENTER;
     *push_in = TRUE;
@@ -730,22 +686,23 @@ menu_pos(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, GtkWidget *widget)
         DBG("menu pos: x %d, y %d\n", *x, *y);
         RET();
     }
+    gtk_widget_get_allocation(widget, &allocation);
     DBG("widget: x %d, y %d, w %d, h %d\n",
-        allocation->x,
-        allocation->y,
-        allocation->width,
-        allocation->height);
+        allocation.x,
+        allocation.y,
+        allocation.width,
+        allocation.height);
     gdk_window_get_origin(gtk_widget_get_window(widget), x, y);
     DBG("window pos: x %d, y %d\n", *x, *y);
     DBG("edge: %s\n", num2str(edge_enum, the_panel->edge, "xz"));
     if (the_panel->edge == EDGE_TOP) {
-        *y += allocation->height;
-        *y += allocation->y;
-        *x += allocation->x;
+        *y += allocation.height;
+        *y += allocation.y;
+        *x += allocation.x;
     } else if (the_panel->edge == EDGE_LEFT) {
-        *x += allocation->width;
-        *y += allocation->y;
-        *x += allocation->x;
+        *x += allocation.width;
+        *y += allocation.y;
+        *x += allocation.x;
     } else {
 	
 	GtkRequisition requisition;
@@ -756,15 +713,15 @@ menu_pos(GtkMenu *menu, gint *x, gint *y, gboolean *push_in, GtkWidget *widget)
 	h = requisition.height;
         
 	if (the_panel->edge == EDGE_BOTTOM) {
-            *x += allocation->x;
-            *y += allocation->y;
+            *x += allocation.x;
+            *y += allocation.y;
             *y -= h;
             if (*y < 0)
                 *y = 0;
         } else if (the_panel->edge == EDGE_RIGHT) {
-            *y += allocation->y;
+            *y += allocation.y;
             *x -= w;
-            *x -= allocation->x;
+            *x -= allocation.x;
             if (*x < 0)
                 *x = 0;
         }
@@ -815,15 +772,19 @@ fb_pixbuf_new(gchar *iname, gchar *fname, int width, int height,
     int size;
 
     ENTER;
-    size = MIN(192, MAX(width, height));
+    size = CLAMP(MAX(width, height), 1, MAX_SIZE);
     if (iname && !pb)
         pb = gtk_icon_theme_load_icon(icon_theme, iname, size,
             GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
     if (fname && !pb)
         pb = gdk_pixbuf_new_from_file_at_size(fname, width, height, NULL);
     if (use_fallback && !pb)
-        pb = gtk_icon_theme_load_icon(icon_theme, "gtk-missing-image", size,
+        pb = gtk_icon_theme_load_icon(icon_theme, "image-missing", size,
             GTK_ICON_LOOKUP_FORCE_SIZE, NULL);
+    if (use_fallback && !pb) {
+        pb = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, size, size);
+        gdk_pixbuf_fill(pb, 0);
+    }
     RET(pb);
 }
 
@@ -869,6 +830,8 @@ fb_pixbuf_make_press_image(GdkPixbuf *front)
     ENTER;
     w = gdk_pixbuf_get_width(front) - 2 * PRESS_GAP;
     h = gdk_pixbuf_get_height(front) - 2 * PRESS_GAP;
+    if (w <= 0 || h <= 0)
+        return g_object_ref(front);
     press = gdk_pixbuf_copy(front);
     tmp = gdk_pixbuf_scale_simple(front, w, h, GDK_INTERP_HYPER);
     if (press && tmp) {
@@ -1069,16 +1032,16 @@ fb_button_pressed(GtkWidget *widget, GdkEventButton *event)
     fb_image_conf_t *conf;
     int i;
 
-    GtkAllocation *allocation = g_new0 (GtkAllocation, 1);
-    gtk_widget_get_allocation(GTK_WIDGET(widget), allocation); 
+    GtkAllocation allocation;
+    gtk_widget_get_allocation(widget, &allocation);
 
     ENTER;
     conf = g_object_get_data(G_OBJECT(widget), "conf");
     if (event->type == GDK_BUTTON_PRESS) {
         i = 2;
     } else {
-        if ((event->x >=0 && event->x < allocation->width)
-                && (event->y >=0 && event->y < allocation->height))
+        if ((event->x >=0 && event->x < allocation.width)
+                && (event->y >=0 && event->y < allocation.height))
             i = 1;
         else
             i = 0;

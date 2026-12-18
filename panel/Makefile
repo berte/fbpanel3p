@@ -15,7 +15,7 @@ fbpanel_src = bg.c \
     run.c \
     xconf.c
 fbpanel_cflags = $(GTK3_CFLAGS) $(GMODULE2_CFLAGS) $(X11_CFLAGS) 
-fbpanel_libs = $(GTK3_LIBS) $(GMODULE2_LIBS) $(X11_LIBS) -lm
+fbpanel_libs = $(GTK3_LIBS) $(CAIRO_XLIB_LIBS) $(GMODULE2_LIBS) $(X11_LIBS) -lm
 fbpanel_type = bin 
 
 include $(TOPDIR)/.config/rules.mk

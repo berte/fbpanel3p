@@ -43,7 +43,7 @@ RGOALS = all clean install svnignore gitignore
 $(RGOALS) : $(SUBDIRS)
 
 $(SUBDIRS):
-	$Q$(MAKE) -S -C $@ $(MAKECMDGOALS)
+	$Q$(MAKE) -C $@ $(MAKECMDGOALS)
 unexport SUBDIRS
 
 
@@ -111,7 +111,6 @@ override Q :=
 else
 override Q := @
 MAKEFLAGS += --no-print-directory
-out := 2>/dev/null 1>/dev/null
 endif
 summary = @echo " $(1)" $(subst $(STARTDIR)/,,$(CURDIR)/)$(2)
 summary2 = @printf " %-5s %s\n" "$(1)" "$(2)"
@@ -268,9 +267,9 @@ install:
 		modules_install $(out)
 endef
 
-% : %.in
+% : %.in $(TOPDIR)/repl.py
 	@echo " TEXT   $@"
-	$Q$(TOPDIR)/repl.py < $^ > $@
+	$Q$(TOPDIR)/repl.py < $< > $@
 
 
 targets = $(filter %_type,$(.VARIABLES))

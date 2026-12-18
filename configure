@@ -1,8 +1,6 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 
 import sys
-if sys.version_info < (2, 7):
-    sys.path.insert(0, '.config')
 
 ##########################################################
 ###   Arg Parser                                       ###
@@ -62,11 +60,11 @@ class ArgParse(argparse.ArgumentParser):
         kw['add_help'] = False
         kw['formatter_class'] = SmartHelpFmt
         super(ArgParse, self).__init__(**kw)
-        self.add_argument_group('help', 'Help options', None)
+        self.add_help_group('help', 'Help options', None)
         self.add_argument("-h", "--help", help = "Print help and exit",
             action = 'store_true', group = 'help')
 
-    def add_argument_group(self, name, title=None, description=None,
+    def add_help_group(self, name, title=None, description=None,
         default = None):
         # print "add_argument_group: '%s'" % name, title, description, default
         if name in self.help_groups:
@@ -90,7 +88,7 @@ class ArgParse(argparse.ArgumentParser):
         elif self.default_group:
             return self.default_group.add_argument(*args, **kw)
         else:
-            return self.add_argument(*args, **kw)
+            return super(ArgParse, self).add_argument(*args, **kw)
 
 
     def format_help(self):
@@ -232,7 +230,7 @@ def opt_group_new(name, desc, long_desc = None, default = None):
 
     if name in help_groups:
         raise BaseException("Help group %s' already exists" % name)
-    help_groups[name] = p.add_argument_group(name, desc, long_desc, default)
+    help_groups[name] = p.add_help_group(name, desc, long_desc, default)
 
 def opt_new(name, **kw):
     global opts, opt_order
@@ -288,7 +286,6 @@ def opt_new_from_pkg(vname, pname, pvars = [], pversion = "", required = True):
         default = my_check_output(cmd + ['--cflags']))
     opt_new(vname + '_version',
         default = my_check_output(cmd + ['--modversion'])) 
-    print("cmd ->>" + vname)
     for v in pvars:
         opt_new(vname + '_' + v,
                 default = my_check_output(cmd + ['--variable=' + v]))
@@ -331,7 +328,7 @@ def write_config():
             v = int(v)
 
         smake += "%s := %s\n" % (name.upper(), str(v))
-        if type(v) == str or type(v) == unicode:
+        if type(v) == str:
             v = '"' + v + '"'
         sc += '#define %s  %s\n' % (name.upper(), str(v))
     smake += "\n"
@@ -380,7 +377,7 @@ def mc_update():
 
 def mc_makefiles():
     header_text = '## miniconf makefiles ## %d.%d ##\n'
-    header_re = '(?m)^## miniconf makefiles ## (\d+)\.(\d+) ##\n'
+    header_re = r'(?m)^## miniconf makefiles ## (\d+)\.(\d+) ##\n'
     def makefile_needed(dirname):
         x.debug("makefile_needed '%s'", dirname)
         if dirname.split('/')[-1] == '.config':
@@ -406,13 +403,13 @@ def mc_makefiles():
         if dirname == '':
             try:
                 dirs.remove('.config')
-            except:
+            except ValueError:
                 pass
 
         for d in ['.git', '.svn', 'CVS']:
             try:
                 dirs.remove(d)
-            except:
+            except ValueError:
                 pass   
         x.debug("dirs: %s", dirs)
         if not makefile_needed(dirname):
@@ -497,7 +494,7 @@ if __name__ == "__main__":
         name = '.config/options.py'
         code = compile(open(name, "r").read(), name, 'exec')
         exec(code)
-    except:
+    except FileNotFoundError:
         x.info("Can't read .config/options.py")
         pass
     main()

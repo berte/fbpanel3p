@@ -1,306 +1,332 @@
-/*
- * OSS volume plugin. Will works with ALSA since it usually 
- * emulates OSS layer.
- */
+#include "volume.h"
+#include <pulse/glib-mainloop.h>
+#include <pulse/pulseaudio.h>
 
-#include "misc.h"
-#include "../meter/meter.h"
-#include <sys/ioctl.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <fcntl.h>
-#if defined __linux__
-#include <linux/soundcard.h>
-#endif
+#define VOLUME_LOW_MAX 33
+#define VOLUME_MEDIUM_MAX 66
+#define VOLUME_MAX_PERCENT 100
+#define VOLUME_STEP 2
+#define SLIDER_WIDTH_PX 48
+#define SLIDER_HEIGHT_PX 150
+#define RETRY_SECONDS 3
 
-//#define DEBUGPRN
-#include "dbg.h"
-
-static gchar *names[] = {
-    "stock_volume-min",
-    "stock_volume-med",
-    "stock_volume-max",
-    NULL
-};
-
-static gchar *s_names[] = {
-    "stock_volume-mute",
-    NULL
-};
-  
 typedef struct {
-    meter_priv meter;
-    int fd, chan;
-    guchar vol, muted_vol;
-    int update_id, leave_id;
-    int has_pointer;
+    pa_glib_mainloop *loop;
+    pa_context *context;
+    pa_cvolume channels;
+    guint32 index;
+    int level;
     gboolean muted;
-    GtkWidget *slider_window;
-    GtkWidget *slider;
-} volume_priv;
+    guint retry;
+    GtkWidget *button, *image, *scale;
+    GtkWidget *popup;
+    GtkPositionType side;
+} Volume;
 
-static meter_class *k;
-
-static void slider_changed(GtkRange *range, volume_priv *c);
-static gboolean crossed(GtkWidget *widget, GdkEventCrossing *event,
-    volume_priv *c);
-
-static int
-oss_get_volume(volume_priv *c)
-{
-    int volume;
-
-    ENTER;
-    if (ioctl(c->fd, MIXER_READ(c->chan), &volume)) {
-        ERR("volume: can't get volume from /dev/mixer\n");
-        RET(0);
-    }
-    volume &= 0xFF;
-    DBG("volume=%d\n", volume);
-    RET(volume);
-}
+static void connect_audio(Volume *v);
+static void change_level(GtkRange *scale, Volume *v);
 
 static void
-oss_set_volume(volume_priv *c, int volume)
+update(Volume *v)
 {
-    ENTER;
-    DBG("volume=%d\n", volume);
-    volume = (volume << 8) | volume;
-    ioctl(c->fd, MIXER_WRITE(c->chan), &volume);
-    RET();
-}
+    gboolean ready = v->index != PA_INVALID_INDEX;
+    const char *icon;
 
-static gboolean
-volume_update_gui(volume_priv *c)
-{
-    int volume;
-    gchar buf[20];
-
-    ENTER;
-    volume = oss_get_volume(c);
-    if ((volume != 0) != (c->vol != 0)) {
-        if (volume)
-            k->set_icons(&c->meter, names);
-        else
-            k->set_icons(&c->meter, s_names);
-        DBG("seting %s icons\n", volume ? "normal" : "muted");
-    }
-    c->vol = volume;
-    k->set_level(&c->meter, volume);
-    g_snprintf(buf, sizeof(buf), "<b>Volume:</b> %d%%", volume);
-    if (!c->slider_window)
-        gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, buf);
-    else {
-        g_signal_handlers_block_by_func(G_OBJECT(c->slider),
-            G_CALLBACK(slider_changed), c);
-        gtk_range_set_value(GTK_RANGE(c->slider), volume);
-        g_signal_handlers_unblock_by_func(G_OBJECT(c->slider),
-            G_CALLBACK(slider_changed), c);
-    }
-    RET(TRUE);
-}
-
-static void
-slider_changed(GtkRange *range, volume_priv *c)
-{
-    int volume = (int) gtk_range_get_value(range);
-    ENTER;
-    DBG("value=%d\n", volume);
-    oss_set_volume(c, volume);
-    volume_update_gui(c);
-    RET();
-}
-
-static GtkWidget *
-volume_create_slider(volume_priv *c)
-{
-    GtkWidget *slider, *win;
-    GtkWidget *frame;
-    
-    win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_default_size(GTK_WINDOW(win), 180, 180);
-    gtk_window_set_decorated(GTK_WINDOW(win), FALSE);
-    gtk_window_set_resizable(GTK_WINDOW(win), FALSE);
-    gtk_container_set_border_width(GTK_CONTAINER(win), 1);
-    gtk_window_set_skip_taskbar_hint(GTK_WINDOW(win), TRUE);
-    gtk_window_set_skip_pager_hint(GTK_WINDOW(win), TRUE);
-    gtk_window_set_position(GTK_WINDOW(win), GTK_WIN_POS_MOUSE);
-    gtk_window_stick(GTK_WINDOW(win));
-
-    frame = gtk_frame_new(NULL);
-    gtk_frame_set_shadow_type(GTK_FRAME(frame), GTK_SHADOW_ETCHED_IN);
-    gtk_container_add(GTK_CONTAINER(win), frame);
-    gtk_container_set_border_width(GTK_CONTAINER(frame), 1);
-    
-    //slider = gtk_vscale_new_with_range(0.0, 100.0, 1.0);
-    slider = gtk_scale_new_with_range(GTK_ORIENTATION_VERTICAL, 0.0, 100.0, 1.0);
-    gtk_widget_set_size_request(slider, 25, 82);
-    gtk_scale_set_draw_value(GTK_SCALE(slider), TRUE);
-    gtk_scale_set_value_pos(GTK_SCALE(slider), GTK_POS_BOTTOM);
-    gtk_scale_set_digits(GTK_SCALE(slider), 0);
-    gtk_range_set_inverted(GTK_RANGE(slider), TRUE);
-    gtk_range_set_value(GTK_RANGE(slider), ((meter_priv *) c)->level);
-    DBG("meter->level %f\n", ((meter_priv *) c)->level);
-    g_signal_connect(G_OBJECT(slider), "value_changed",
-        G_CALLBACK(slider_changed), c);
-    g_signal_connect(G_OBJECT(slider), "enter-notify-event",
-        G_CALLBACK(crossed), (gpointer)c);
-    g_signal_connect(G_OBJECT(slider), "leave-notify-event",
-        G_CALLBACK(crossed), (gpointer)c);
-    gtk_container_add(GTK_CONTAINER(frame), slider);
-    
-    c->slider = slider;
-    return win;
-}  
-
-static gboolean
-icon_clicked(GtkWidget *widget, GdkEventButton *event, volume_priv *c)
-{
-    int volume;
-
-    ENTER;
-    if (event->type == GDK_BUTTON_PRESS && event->button == 1) {
-        if (c->slider_window == NULL) {
-            c->slider_window = volume_create_slider(c);
-            gtk_widget_show_all(c->slider_window);
-            gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, NULL);
-        } else {
-            gtk_widget_destroy(c->slider_window);
-            c->slider_window = NULL;
-            if (c->leave_id) {
-                g_source_remove(c->leave_id);
-                c->leave_id = 0;
-            }
-        }
-        RET(FALSE);
-    }
-    if (!(event->type == GDK_BUTTON_PRESS && event->button == 2))
-        RET(FALSE);
-    
-    if (c->muted) {
-        volume = c->muted_vol;
-    } else {
-        c->muted_vol = c->vol;
-        volume = 0;
-    }
-    c->muted = !c->muted;
-    oss_set_volume(c, volume);
-    volume_update_gui(c);
-    RET(FALSE);
-}
-
-static gboolean
-icon_scrolled(GtkWidget *widget, GdkEventScroll *event, volume_priv *c)
-{
-    int volume;
-    
-    ENTER;
-    volume = (c->muted) ? c->muted_vol : ((meter_priv *) c)->level;
-    volume += 2 * ((event->direction == GDK_SCROLL_UP
-            || event->direction == GDK_SCROLL_LEFT) ? 1 : -1);
-    if (volume > 100)
-        volume = 100;
-    if (volume < 0)
-        volume = 0;
-    
-    if (c->muted) 
-        c->muted_vol = volume;
-    else {
-        oss_set_volume(c, volume);
-        volume_update_gui(c);
-    }
-    RET(TRUE);
-}
-
-static gboolean
-leave_cb(volume_priv *c)
-{
-    ENTER;
-    c->leave_id = 0;
-    c->has_pointer = 0;
-    gtk_widget_destroy(c->slider_window);
-    c->slider_window = NULL;
-    RET(FALSE);
-}
-
-static gboolean
-crossed(GtkWidget *widget, GdkEventCrossing *event, volume_priv *c)
-{
-    ENTER;
-    if (event->type == GDK_ENTER_NOTIFY)
-        c->has_pointer++;
+    if (!ready || v->muted || !v->level)
+        icon = "audio-volume-muted-symbolic";
+    else if (v->level <= VOLUME_LOW_MAX)
+        icon = "audio-volume-low-symbolic";
+    else if (v->level <= VOLUME_MEDIUM_MAX)
+        icon = "audio-volume-medium-symbolic";
     else
-        c->has_pointer--;
-    if (c->has_pointer > 0) {
-        if (c->leave_id) {
-            g_source_remove(c->leave_id);
-            c->leave_id = 0;
-        }
+        icon = "audio-volume-high-symbolic";
+
+    gtk_image_set_from_icon_name(GTK_IMAGE(v->image), icon, GTK_ICON_SIZE_MENU);
+    if (ready) {
+        g_autofree char *text = g_strdup_printf("Volume %d%%%s", v->level,
+                                               v->muted ? " (muted)" : "");
+        gtk_widget_set_tooltip_text(v->button, text);
     } else {
-        if (!c->leave_id && c->slider_window) {
-            c->leave_id = g_timeout_add(1200, (GSourceFunc) leave_cb, c);
-        }
+        gtk_widget_set_tooltip_text(v->button, "No audio output");
     }
-    DBG("has_pointer=%d\n", c->has_pointer);
-    RET(FALSE);
+
+    gtk_widget_set_sensitive(v->scale, ready);
+    g_signal_handlers_block_by_func(v->scale, change_level, v);
+    gtk_range_set_value(GTK_RANGE(v->scale), v->level);
+    g_signal_handlers_unblock_by_func(v->scale, change_level, v);
 }
+
+static void
+release(pa_operation *operation)
+{
+    if (operation)
+        pa_operation_unref(operation);
+}
+
+static void
+sink_info(pa_context *context, const pa_sink_info *sink, int end, void *data)
+{
+    Volume *v = data;
+    if (end > 0)
+        return;
+    if (!sink) {
+        v->index = PA_INVALID_INDEX;
+    } else {
+        v->index = sink->index;
+        v->channels = sink->volume;
+        guint64 peak = pa_cvolume_max(&v->channels);
+        v->level = (peak * VOLUME_MAX_PERCENT + PA_VOLUME_NORM / 2) / PA_VOLUME_NORM;
+        v->muted = sink->mute;
+    }
+    update(v);
+}
+
+static void
+refresh(Volume *v)
+{
+    release(pa_context_get_sink_info_by_name(v->context, NULL, sink_info, v));
+}
+
+static void
+changed(pa_context *context, pa_subscription_event_type_t event, uint32_t index, void *data)
+{
+    Volume *v = data;
+    if ((event & PA_SUBSCRIPTION_EVENT_FACILITY_MASK) == PA_SUBSCRIPTION_EVENT_SERVER ||
+        v->index == PA_INVALID_INDEX || v->index == index)
+        refresh(v);
+}
+
+static void
+disconnect_audio(Volume *v)
+{
+    if (!v->context)
+        return;
+    pa_context_set_state_callback(v->context, NULL, NULL);
+    pa_context_set_subscribe_callback(v->context, NULL, NULL);
+    pa_context_disconnect(v->context);
+    pa_context_unref(v->context);
+    v->context = NULL;
+}
+
+static gboolean
+retry_audio(gpointer data)
+{
+    Volume *v = data;
+    v->retry = 0;
+    disconnect_audio(v);
+    connect_audio(v);
+    return G_SOURCE_REMOVE;
+}
+
+static void
+disconnected(Volume *v)
+{
+    v->index = PA_INVALID_INDEX;
+    update(v);
+    if (!v->retry)
+        v->retry = g_timeout_add_seconds(RETRY_SECONDS, retry_audio, v);
+}
+
+static void
+state_changed(pa_context *context, void *data)
+{
+    Volume *v = data;
+    switch (pa_context_get_state(context)) {
+    case PA_CONTEXT_READY:
+        pa_context_set_subscribe_callback(context, changed, v);
+        release(pa_context_subscribe(context, PA_SUBSCRIPTION_MASK_SERVER |
+            PA_SUBSCRIPTION_MASK_SINK, NULL, NULL));
+        refresh(v);
+        break;
+    case PA_CONTEXT_FAILED:
+    case PA_CONTEXT_TERMINATED:
+        disconnected(v);
+        break;
+    default:
+        break;
+    }
+}
+
+static void
+connect_audio(Volume *v)
+{
+    v->context = pa_context_new(pa_glib_mainloop_get_api(v->loop), "fbpanel");
+    if (v->context) {
+        pa_context_set_state_callback(v->context, state_changed, v);
+        if (pa_context_connect(v->context, NULL, PA_CONTEXT_NOAUTOSPAWN, NULL) >= 0)
+            return;
+    }
+    disconnected(v);
+}
+
+static void
+volume_free(gpointer data)
+{
+    Volume *v = data;
+    if (v->retry)
+        g_source_remove(v->retry);
+    disconnect_audio(v);
+    gtk_widget_destroy(v->popup);
+    pa_glib_mainloop_free(v->loop);
+    g_free(v);
+}
+
+static void
+set_level(Volume *v, int level)
+{
+    if (v->index == PA_INVALID_INDEX)
+        return;
+    v->level = CLAMP(level, 0, VOLUME_MAX_PERCENT);
+    pa_volume_t target = (v->level * PA_VOLUME_NORM + VOLUME_MAX_PERCENT / 2)
+        / VOLUME_MAX_PERCENT;
+    pa_cvolume_scale(&v->channels, target);
+    release(pa_context_set_sink_volume_by_index(v->context, v->index, &v->channels, NULL, NULL));
+    update(v);
+}
+
+static void
+change_level(GtkRange *scale, Volume *v)
+{
+    set_level(v, (int)(gtk_range_get_value(scale) + 0.5));
+}
+
+static void
+toggle_mute(Volume *v)
+{
+    if (v->index == PA_INVALID_INDEX)
+        return;
+    v->muted = !v->muted;
+    release(pa_context_set_sink_mute_by_index(v->context, v->index, v->muted, NULL, NULL));
+    update(v);
+}
+
+static gboolean
+hide_slider(GtkWidget *window, GdkEvent *event, gpointer data)
+{
+    gtk_widget_hide(window);
+    return FALSE;
+}
+
+static void
+show_slider(GtkWidget *button, Volume *v)
+{
+    if (gtk_widget_get_visible(v->popup)) {
+        gtk_widget_hide(v->popup);
+        return;
+    }
+    GtkWidget *top = gtk_widget_get_toplevel(button);
+    gint x, y, dx, dy;
+    int w = gtk_widget_get_allocated_width(button);
+    int h = gtk_widget_get_allocated_height(button);
+    GtkRequisition req;
+    gtk_widget_get_preferred_size(v->popup, NULL, &req);
+    gdk_window_get_origin(gtk_widget_get_window(top), &x, &y);
+    gtk_widget_translate_coordinates(button, top, 0, 0, &dx, &dy);
+    x += dx;
+    y += dy;
+    GdkRectangle bounds;
+    gdk_monitor_get_geometry(gdk_display_get_monitor_at_point(
+        gtk_widget_get_display(top), x, y), &bounds);
+    x += v->side == GTK_POS_LEFT ? -req.width :
+        v->side == GTK_POS_RIGHT ? w : (w - req.width) / 2;
+    y += v->side == GTK_POS_TOP ? -req.height :
+        v->side == GTK_POS_BOTTOM ? h : (h - req.height) / 2;
+    gtk_window_move(GTK_WINDOW(v->popup),
+        CLAMP(x, bounds.x, bounds.x + bounds.width - req.width),
+        CLAMP(y, bounds.y, bounds.y + bounds.height - req.height));
+    gtk_window_present(GTK_WINDOW(v->popup));
+}
+
+static gboolean
+scrolled(GtkWidget *widget, GdkEventScroll *event, Volume *v)
+{
+    gboolean up = event->direction == GDK_SCROLL_UP || event->direction == GDK_SCROLL_LEFT ||
+        (event->direction == GDK_SCROLL_SMOOTH && event->delta_y < 0);
+    set_level(v, v->level + (up ? VOLUME_STEP : -VOLUME_STEP));
+    return TRUE;
+}
+
+static gboolean
+pressed(GtkWidget *widget, GdkEventButton *event, Volume *v)
+{
+    if (event->type != GDK_BUTTON_PRESS || event->button != GDK_BUTTON_MIDDLE)
+        return FALSE;
+    toggle_mute(v);
+    return TRUE;
+}
+
+GtkWidget *
+volume_new(int size, GtkPositionType side)
+{
+    Volume *v = g_new0(Volume, 1);
+    v->index = PA_INVALID_INDEX;
+    v->loop = pa_glib_mainloop_new(NULL);
+    v->image = gtk_image_new();
+    v->scale = gtk_scale_new_with_range(GTK_ORIENTATION_VERTICAL, 0, VOLUME_MAX_PERCENT, 1);
+    gtk_widget_set_size_request(v->scale, SLIDER_WIDTH_PX, SLIDER_HEIGHT_PX);
+    gtk_scale_set_draw_value(GTK_SCALE(v->scale), TRUE);
+    gtk_scale_set_digits(GTK_SCALE(v->scale), 0);
+    gtk_range_set_inverted(GTK_RANGE(v->scale), TRUE);
+    g_signal_connect(v->scale, "value-changed", G_CALLBACK(change_level), v);
+    v->side = side;
+    v->button = gtk_button_new();
+    v->popup = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    gtk_window_set_decorated(GTK_WINDOW(v->popup), FALSE);
+    gtk_window_set_resizable(GTK_WINDOW(v->popup), FALSE);
+    gtk_window_set_skip_taskbar_hint(GTK_WINDOW(v->popup), TRUE);
+    gtk_window_set_skip_pager_hint(GTK_WINDOW(v->popup), TRUE);
+    gtk_window_set_type_hint(GTK_WINDOW(v->popup), GDK_WINDOW_TYPE_HINT_UTILITY);
+    g_signal_connect(v->popup, "focus-out-event", G_CALLBACK(hide_slider), NULL);
+    g_signal_connect(v->popup, "delete-event", G_CALLBACK(gtk_widget_hide_on_delete), NULL);
+    g_signal_connect(v->button, "clicked", G_CALLBACK(show_slider), v);
+    gtk_container_add(GTK_CONTAINER(v->button), v->image);
+    gtk_container_add(GTK_CONTAINER(v->popup), v->scale);
+    gtk_widget_show(v->scale);
+    gtk_button_set_relief(GTK_BUTTON(v->button), GTK_RELIEF_NONE);
+    GtkCssProvider *css = gtk_css_provider_new();
+    gtk_css_provider_load_from_data(css,
+        "button { padding: 0; border: 0; min-height: 0; min-width: 0; }", -1, NULL);
+    gtk_style_context_add_provider(gtk_widget_get_style_context(v->button),
+        GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref(css);
+    gtk_widget_add_events(v->button, GDK_SCROLL_MASK);
+    g_signal_connect(v->button, "scroll-event", G_CALLBACK(scrolled), v);
+    g_signal_connect(v->button, "button-press-event", G_CALLBACK(pressed), v);
+    gtk_widget_show_all(v->button);
+    gtk_image_set_pixel_size(GTK_IMAGE(v->image), size);
+    g_object_set_data_full(G_OBJECT(v->button), "volume", v, volume_free);
+    update(v);
+    connect_audio(v);
+    return v->button;
+}
+
+#include "plugin.h"
 
 static int
 volume_constructor(plugin_instance *p)
 {
-    volume_priv *c;
-    
-    if (!(k = class_get("meter")))
-        RET(0);
-    if (!PLUGIN_CLASS(k)->constructor(p))
-        RET(0);
-    c = (volume_priv *) p;
-    if ((c->fd = open ("/dev/mixer", O_RDWR, 0)) < 0) {
-        ERR("volume: can't open /dev/mixer\n");
-        RET(0);
-    }
-    k->set_icons(&c->meter, names);
-    c->update_id = g_timeout_add(1000, (GSourceFunc) volume_update_gui, c);
-    c->vol = 200;
-    c->chan = SOUND_MIXER_VOLUME;
-    volume_update_gui(c);
-    g_signal_connect(G_OBJECT(p->pwid), "scroll-event",
-        G_CALLBACK(icon_scrolled), (gpointer) c);
-    g_signal_connect(G_OBJECT(p->pwid), "button_press_event",
-        G_CALLBACK(icon_clicked), (gpointer)c);
-    g_signal_connect(G_OBJECT(p->pwid), "enter-notify-event",
-        G_CALLBACK(crossed), (gpointer)c);
-    g_signal_connect(G_OBJECT(p->pwid), "leave-notify-event",
-        G_CALLBACK(crossed), (gpointer)c);
-
-    RET(1);
+    GtkPositionType side = p->panel->edge == EDGE_BOTTOM ? GTK_POS_TOP :
+        p->panel->edge == EDGE_LEFT ? GTK_POS_RIGHT :
+        p->panel->edge == EDGE_RIGHT ? GTK_POS_LEFT : GTK_POS_BOTTOM;
+    GtkWidget *button = volume_new(p->panel->max_elem_height, side);
+    gtk_container_add(GTK_CONTAINER(p->pwid), button);
+    return 1;
 }
 
 static void
 volume_destructor(plugin_instance *p)
 {
-    volume_priv *c = (volume_priv *) p;
-
-    ENTER;
-    g_source_remove(c->update_id);
-    if (c->slider_window)
-        gtk_widget_destroy(c->slider_window);
-    PLUGIN_CLASS(k)->destructor(p);
-    class_put("meter");
-    RET();
+    GtkWidget *button = gtk_bin_get_child(GTK_BIN(p->pwid));
+    g_object_set_data(G_OBJECT(button), "volume", NULL);
 }
 
-
-
 static plugin_class class = {
-    .count       = 0,
-    .type        = "volume",
-    .name        = "Volume",
-    .version     = "2.0",
-    .description = "OSS volume control",
-    .priv_size   = sizeof(volume_priv),
+    .type = "volume",
+    .name = "Volume",
+    .version = "3.0",
+    .description = "PulseAudio and PipeWire volume control",
+    .priv_size = sizeof(plugin_instance),
     .constructor = volume_constructor,
-    .destructor  = volume_destructor,
+    .destructor = volume_destructor,
 };
-
-static plugin_class *class_ptr = (plugin_class *) &class;
+static plugin_class *class_ptr = &class;

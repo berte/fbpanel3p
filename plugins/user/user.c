@@ -7,6 +7,8 @@
 #include <sys/types.h>
 #include <signal.h>
 
+#define AVATAR_DELAY_MS 300
+
 
 //#define DEBUGPRN
 #include "dbg.h"
@@ -105,7 +107,7 @@ user_constructor(plugin_instance *p)
     XCG(p->xc, "gravataremail", &gravatar, str);
     DBG("gravatar email '%s'\n", gravatar);
     if (gravatar)
-        g_timeout_add(300, fetch_gravatar, p);
+        g_timeout_add(AVATAR_DELAY_MS, fetch_gravatar, p);
     gtk_widget_set_tooltip_markup(p->pwid, "<b>User</b>");
     RET(1);
 }

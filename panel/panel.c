@@ -8,13 +8,18 @@
 #include <locale.h>
 #include <string.h>
 #include <signal.h>
+#include <glib-unix.h>
 #include <time.h>
 
 #include "plugin.h"
 #include "panel.h"
+#include "strut.h"
 #include "misc.h"
 #include "bg.h"
 #include "gtkbgbox.h"
+
+#define CONFIGURE_OFFSET_PX 20
+#define X_ERROR_TEXT_SIZE 256
 
 
 static gchar version[] = PROJECT_VERSION;
@@ -29,7 +34,6 @@ FbEv *fbev;
 gint force_quit = 0;
 int config;
 
-#define DEBUGPRN
 #include "dbg.h"
 
 /** verbosity level of dbg and log functions */
@@ -41,8 +45,8 @@ panel *the_panel;
 void
 panel_set_wm_strut(panel *p)
 {
-    gulong data[12] = { 0 };
-    int i = 4;
+    gulong data[STRUT_FIELDS] = { 0 };
+    int i;
 
     ENTER;
     if (!gtk_widget_get_mapped(p->topgwin))
@@ -53,46 +57,46 @@ panel_set_wm_strut(panel *p)
         return;
     switch (p->edge) {
     case EDGE_LEFT:
-        i = 0;
+        i = STRUT_LEFT;
         data[i] = p->aw + p->ymargin;
-        data[4 + i*2] = p->ay;
-        data[5 + i*2] = p->ay + p->ah;
+        data[STRUT_START(i)] = p->ay;
+        data[STRUT_END(i)] = p->ay + p->ah;
         if (p->autohide) data[i] = p->height_when_hidden;
         break;
     case EDGE_RIGHT:
-        i = 1;
+        i = STRUT_RIGHT;
         data[i] = p->aw + p->ymargin;
-        data[4 + i*2] = p->ay;
-        data[5 + i*2] = p->ay + p->ah;
+        data[STRUT_START(i)] = p->ay;
+        data[STRUT_END(i)] = p->ay + p->ah;
         if (p->autohide) data[i] = p->height_when_hidden;
         break;
     case EDGE_TOP:
-        i = 2;
+        i = STRUT_TOP;
         data[i] = p->ah + p->ymargin;
-        data[4 + i*2] = p->ax;
-        data[5 + i*2] = p->ax + p->aw;
+        data[STRUT_START(i)] = p->ax;
+        data[STRUT_END(i)] = p->ax + p->aw;
         if (p->autohide) data[i] = p->height_when_hidden;
         break;
     case EDGE_BOTTOM:
-        i = 3;
+        i = STRUT_BOTTOM;
         data[i] = p->ah + p->ymargin;
-        data[4 + i*2] = p->ax;
-        data[5 + i*2] = p->ax + p->aw;
+        data[STRUT_START(i)] = p->ax;
+        data[STRUT_END(i)] = p->ax + p->aw;
         if (p->autohide) data[i] = p->height_when_hidden;
         break;
     default:
         ERR("wrong edge %d. strut won't be set\n", p->edge);
         RET();
     }
-    DBG("type %d. width %ld. from %ld to %ld\n", i, data[i], data[4 + i*2],
-          data[5 + i*2]);
+    DBG("type %d. width %ld. from %ld to %ld\n", i, data[i], data[STRUT_START(i)],
+          data[STRUT_END(i)]);
 
     /* if wm supports STRUT_PARTIAL it will ignore STRUT */
     XChangeProperty(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), p->topxwin, a_NET_WM_STRUT_PARTIAL,
-        XA_CARDINAL, 32, PropModeReplace,  (unsigned char *) data, 12);
+        XA_CARDINAL, 32, PropModeReplace,  (unsigned char *) data, G_N_ELEMENTS(data));
     /* old spec, for wms that do not support STRUT_PARTIAL */
     XChangeProperty(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), p->topxwin, a_NET_WM_STRUT,
-        XA_CARDINAL, 32, PropModeReplace,  (unsigned char *) data, 4);
+        XA_CARDINAL, 32, PropModeReplace,  (unsigned char *) data, STRUT_EDGES);
 
     RET();
 }
@@ -185,104 +189,25 @@ panel_destroy_event(GtkWidget * widget, GdkEvent * event, gpointer data)
 }
 
 static void
-panel_size_req(GtkWidget *widget, GtkRequisition *req, panel *p)
-{
-    ENTER;
-    DBG("IN req=(%d, %d)\n", req->width, req->height);
-    if (p->widthtype == WIDTH_REQUEST)
-        p->width = (p->orientation == GTK_ORIENTATION_HORIZONTAL) ? req->width : req->height;
-    if (p->heighttype == HEIGHT_REQUEST)
-        p->height = (p->orientation == GTK_ORIENTATION_HORIZONTAL) ? req->height : req->width;
-    calculate_position(p);
-    req->width  = p->aw;
-    req->height = p->ah;
-    DBG("OUT req=(%d, %d)\n", req->width, req->height);
-    RET();
-}
-
-
-static void
-panel_size_alloc (GtkWidget *widget, GdkRectangle *a, gpointer data)
-{
-    DBG("alloc %d %d\n", a->width, a->height);
-}
-
-
-static void
 make_round_corners(panel *p)
 {
-    //GdkBitmap *b;
-    //GdkGC* gc;
-    static cairo_surface_t *surface;
-    cairo_t* cr;
-    //GdkColor black = { 0, 0, 0, 0};
-    //GdkColor white = { 1, 0xffff, 0xffff, 0xffff};
-    int w, h, r, br;
+    int w = p->aw, h = p->ah;
+    int r = MIN(p->round_corners_radius, MIN(w, h) / 2);
+    if (r <= 0)
+        return;
 
-    ENTER;
-    w = p->aw;
-    h = p->ah;
-    r = p->round_corners_radius;
-    if (2*r > MIN(w, h)) {
-        r = MIN(w, h) / 2;
-        DBG("chaning radius to %d\n", r);
-    }
-    if (r < 4) {
-        DBG("radius too small\n");
-        RET();
-    }
-    //b = gdk_pixmap_new(NULL, w, h, 1);
-    surface = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w, h);
-    cr = cairo_create(surface); //gdk_gc_new(GDK_DRAWABLE(b));
-    cairo_set_source_surface(cr, NULL, 0, 0); 	
-    cairo_paint(cr);
-    
-    //gdk_gc_set_foreground(gc, &black);
-    //gdk_draw_rectangle(GDK_DRAWABLE(b), gc, TRUE, 0, 0, w, h);
-    cairo_rectangle(cr, 0, 0, w, h);
-    cairo_set_source_rgb (cr, 0, 0, 0);
+    cairo_surface_t *mask = cairo_image_surface_create(CAIRO_FORMAT_A8, w, h);
+    cairo_t *cr = cairo_create(mask);
+    cairo_arc(cr, w-r, r, r, -G_PI_2, 0);
+    cairo_arc(cr, w-r, h-r, r, 0, G_PI_2);
+    cairo_arc(cr, r, h-r, r, G_PI_2, G_PI);
+    cairo_arc(cr, r, r, r, G_PI, 3 * G_PI_2);
     cairo_fill(cr);
-    //gdk_gc_set_foreground(gc, &white);
-    //gdk_draw_rectangle(GDK_DRAWABLE(b), gc, TRUE, r, 0, w-2*r, h);
-    cairo_rectangle(cr, r, 0, w-2*r, h);
-    cairo_set_source_rgb (cr, 0, 0, 0);
-    cairo_fill(cr);
-    //gdk_draw_rectangle(GDK_DRAWABLE(b), gc, TRUE, 0, r, r, h-2*r);
-    cairo_rectangle(cr, 0, r, r, h-2*r);
-    cairo_set_source_rgb (cr, 0, 0, 0);
-    cairo_fill(cr);
-    //gdk_draw_rectangle(GDK_DRAWABLE(b), gc, TRUE, w-r, r, r, h-2*r);
-    cairo_rectangle(cr, w-r, r, r, h-2*r);
-    cairo_set_source_rgb (cr, 0, 0, 0);
-    cairo_fill(cr);
-
-    br = 2 * r;
-    //gdk_draw_arc(GDK_DRAWABLE(b), gc, TRUE, 0, 0, br, br, 0*64, 360*64);
-    cairo_arc (cr, 0, 0, r, 0*64, 360*64);
-    cairo_set_source_rgb (cr, 0, 0, 0);
-    cairo_fill(cr);
-    //gdk_draw_arc(GDK_DRAWABLE(b), gc, TRUE, 0, h-br-1, br, br, 0*64, 360*64);
-    cairo_arc (cr, 0, h-br-1, r, 0*64, 360*64);
-    cairo_set_source_rgb (cr, 0, 0, 0);
-    cairo_fill(cr);
-    //gdk_draw_arc(GDK_DRAWABLE(b), gc, TRUE, w-br, 0, br, br, 0*64, 360*64);
-    cairo_arc (cr, w-br, 0, r, 0*64, 360*64);
-    cairo_set_source_rgb (cr, 0, 0, 0);
-    cairo_fill(cr);
-    //gdk_draw_arc(GDK_DRAWABLE(b), gc, TRUE, w-br, h-br-1, br, br, 0*64, 360*64);
-    cairo_arc (cr, w-br, h-br-1, r, 0*64, 360*64);
-    cairo_set_source_rgb (cr, 0, 0, 0);
-    cairo_fill(cr);
-
-    //gtk_widget_shape_combine_mask(p->topgwin, b, 0, 0);
-    //g_object_unref(gc);
-    //g_object_unref(b);
-    cairo_destroy(cr); 	
-    //CSource = surface; 	
-    //gtk_widget_queue_draw(da); 		// tell mainloop we're ready to be called again... 	
-    //gdk_window_get_device_position(event->window, event->device, &x, &y, NULL); 
-
-    RET();
+    cairo_destroy(cr);
+    cairo_region_t *region = gdk_cairo_region_create_from_surface(mask);
+    gtk_widget_shape_combine_region(p->topgwin, region);
+    cairo_region_destroy(region);
+    cairo_surface_destroy(mask);
 }
 
 static gboolean
@@ -354,7 +279,7 @@ panel_configure_event(GtkWidget *widget, GdkEventConfigure *e, panel *p)
  * 3. HIDDEN - hides panel. When mouse comes "close enough" switches to VISIBLE
  *
  * Note 1
- * Mouse coordinates are queried every PERIOD milisec
+ * Mouse coordinates are queried every MOUSE_POLL_MS milliseconds
  *
  * Note 2
  * If mouse is less then GAP pixels to panel it's considered to be close,
@@ -362,7 +287,7 @@ panel_configure_event(GtkWidget *widget, GdkEventConfigure *e, panel *p)
  */
 
 #define GAP 2
-#define PERIOD 300
+#define MOUSE_POLL_MS 300
 
 static gboolean ah_state_visible(panel *p);
 static gboolean ah_state_waiting(panel *p);
@@ -372,6 +297,8 @@ static gboolean
 panel_mapped(GtkWidget *widget, GdkEvent *event, panel *p)
 {
     ENTER;
+    if (p->setstrut)
+        panel_set_wm_strut(p);
     if (p->autohide) {
         ah_stop(p);
         ah_start(p);
@@ -450,7 +377,7 @@ ah_state_waiting(panel *p)
     ENTER;
     if (p->ah_state != ah_state_waiting) {
         p->ah_state = ah_state_waiting;
-        hpid = g_timeout_add(2 * PERIOD, (GSourceFunc) ah_state_hidden, p);
+        hpid = g_timeout_add(2 * MOUSE_POLL_MS, (GSourceFunc) ah_state_hidden, p);
     } else if (!p->ah_far) {
         g_source_remove(hpid);
         hpid = 0;
@@ -477,7 +404,7 @@ void
 ah_start(panel *p)
 {
     ENTER;
-    mwid = g_timeout_add(PERIOD, (GSourceFunc) mouse_watch, p);
+    mwid = g_timeout_add(MOUSE_POLL_MS, (GSourceFunc) mouse_watch, p);
     ah_state_visible(p);
     RET();
 }
@@ -530,8 +457,7 @@ panel_make_menu(panel *p)
     menu = gtk_menu_new();
 
     /* panel's preferences */
-    mi = gtk_image_menu_item_new_from_stock(GTK_STOCK_PREFERENCES, NULL);
-    //mi = gtk_menu_item_new_with_mnemonic("gtk-preferences");
+    mi = gtk_menu_item_new_with_mnemonic(_("_Preferences"));
     gtk_menu_shell_append (GTK_MENU_SHELL (menu), mi);
     g_signal_connect_swapped(G_OBJECT(mi), "activate", (GCallback)configure, p->xc);
     gtk_widget_show (mi);
@@ -542,8 +468,7 @@ panel_make_menu(panel *p)
     gtk_widget_show (mi);
 
     /* about */
-    mi = gtk_image_menu_item_new_from_stock(GTK_STOCK_ABOUT, NULL);
-    //mi = gtk_menu_item_new_with_mnemonic("gtk-about");
+    mi = gtk_menu_item_new_with_mnemonic(_("_About"));
     gtk_menu_shell_append (GTK_MENU_SHELL (menu), mi);
     g_signal_connect(G_OBJECT(mi), "activate",
         (GCallback)about, p);
@@ -556,7 +481,7 @@ gboolean
 panel_button_press_event(GtkWidget *widget, GdkEventButton *event, panel *p)
 {
     ENTER;
-    if (event->type == GDK_BUTTON_PRESS && event->button == 3
+    if (event->type == GDK_BUTTON_PRESS && event->button == GDK_BUTTON_SECONDARY
           && event->state & GDK_CONTROL_MASK) {
         DBG("ctrl-btn3\n");
         //gtk_menu_popup (GTK_MENU (p->menu), NULL, NULL, NULL, NULL, event->button, event->time);
@@ -598,10 +523,6 @@ panel_start_gui(panel *p)
     gtk_container_set_border_width(GTK_CONTAINER(p->topgwin), 0);
     g_signal_connect(G_OBJECT(p->topgwin), "destroy-event",
         (GCallback) panel_destroy_event, p);
-    g_signal_connect(G_OBJECT(p->topgwin), "size-request",
-        (GCallback) panel_size_req, p);
-    g_signal_connect(G_OBJECT(p->topgwin), "size-allocate",
-        (GCallback) panel_size_alloc, p);
     g_signal_connect(G_OBJECT(p->topgwin), "map-event",
         (GCallback) panel_mapped, p);
     g_signal_connect(G_OBJECT(p->topgwin), "configure-event",
@@ -631,16 +552,18 @@ panel_start_gui(panel *p)
     p->topxwin = GDK_WINDOW_XID(gtk_widget_get_window(p->topgwin));
     DBG("topxwin = %lx\n", p->topxwin);
     /* ensure configure event */
-    XMoveWindow(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), p->topxwin, 20, 20);
+    XMoveWindow(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), p->topxwin,
+        CONFIGURE_OFFSET_PX, CONFIGURE_OFFSET_PX);
     XSync(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), False);
 
     gtk_widget_set_app_paintable(p->topgwin, TRUE);
     calculate_position(p);
     gtk_window_move(GTK_WINDOW(p->topgwin), p->ax, p->ay);
     gtk_window_resize(GTK_WINDOW(p->topgwin), p->aw, p->ah);
+    gtk_widget_set_size_request(p->topgwin, p->aw, p->ah);
     DBG("move-resize x %d y %d w %d h %d\n", p->ax, p->ay, p->aw, p->ah);
     //XSync(GDK_DISPLAY(), False); //berte: not me
-    //gdk_flush();
+    //gdk_display_flush(gdk_display_get_default());
 
     // background box all over toplevel
     p->bbox = gtk_bgbox_new();
@@ -652,11 +575,11 @@ panel_start_gui(panel *p)
     }
 
     // main layout manager as a single child of background widget box
-    p->lbox = p->my_box_new(FALSE, 0);
+    p->lbox = gtk_box_new(p->orientation, 0);
     gtk_container_set_border_width(GTK_CONTAINER(p->lbox), 0);
     gtk_container_add(GTK_CONTAINER(p->bbox), p->lbox);
 
-    p->box = p->my_box_new(FALSE, p->spacing);
+    p->box = gtk_box_new(p->orientation, p->spacing);
     gtk_container_set_border_width(GTK_CONTAINER(p->box), 0);
     gtk_box_pack_start(GTK_BOX(p->lbox), p->box, TRUE, TRUE,
         (p->round_corners) ? p->round_corners_radius : 0);
@@ -678,7 +601,7 @@ panel_start_gui(panel *p)
     gdk_window_add_filter(gdk_get_default_root_window(),
           (GdkFilterFunc)panel_event_filter, p);
     //XSync(GDK_DISPLAY(), False); //berte: not me
-    gdk_flush();
+    gdk_display_flush(gdk_display_get_default());
     RET();
 }
 
@@ -697,11 +620,11 @@ panel_parse_global(xconf *xc)
     p->setdocktype = 1;
     p->setstrut = 1;
     p->round_corners = 1;
-    p->round_corners_radius = 7;
+    p->round_corners_radius = PANEL_CORNER_RADIUS;
     p->autohide = 0;
-    p->height_when_hidden = 2;
+    p->height_when_hidden = PANEL_HIDDEN_HEIGHT;
     p->transparent = 0;
-    p->alpha = 127;
+    p->alpha = PANEL_TINT_ALPHA;
     p->tintcolor_name = "white";
     p->spacing = 0;
     p->setlayer = FALSE;
@@ -735,23 +658,14 @@ panel_parse_global(xconf *xc)
     XCG(xc, "maxelemheight", &p->max_elem_height, int);
 
     /* Sanity checks */
-//    if (!gdk_rgba_parse(p->tintcolor_name, &p->gtintcolor)) /*berte: TODO*/
-  //      gdk_rgba_parse("white", &p->gtintcolor);
+    if (!p->tintcolor_name || !gdk_rgba_parse(&p->gtintcolor, p->tintcolor_name))
+        gdk_rgba_parse(&p->gtintcolor, "white");
     p->tintcolor = gcolor2rgb24(&p->gtintcolor);
     DBG("tintcolor=%x\n", p->tintcolor);
     if (p->alpha > 255)
         p->alpha = 255;
     p->orientation = (p->edge == EDGE_TOP || p->edge == EDGE_BOTTOM)
         ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL;
-    if (p->orientation == GTK_ORIENTATION_HORIZONTAL) {
-        p->my_box_new = gtk_box_new;
-        //p->my_separator_new = gtk_vseparator_new;
-        p->my_separator_new = gtk_separator_new;
-    } else {
-        p->my_box_new = gtk_box_new;
-        //p->my_separator_new = gtk_hseparator_new;
-        p->my_separator_new = gtk_separator_new;
-    }
     if (p->width < 0)
         p->width = 100;
     if (p->widthtype == WIDTH_PERCENT && p->width > 100)
@@ -783,6 +697,10 @@ panel_parse_plugin(xconf *xc)
 
     ENTER;
     xconf_get_str(xconf_find(xc, "type", 0), &type);
+#ifndef SOUND
+    if (type && !g_ascii_strcasecmp(type, "volume"))
+        return;
+#endif
     if (!type || !(plug = plugin_load(type))) {
         ERR( "fbpanel: can't load %s plugin\n", type);
         return;
@@ -795,19 +713,25 @@ panel_parse_plugin(xconf *xc)
 
     if (!plugin_start(plug)) {
         ERR( "fbpanel: can't start plugin %s\n", type);
-        exit(1);
+        plugin_put(plug);
+        return;
     }
     p->plugins = g_list_append(p->plugins, plug);
 }
 
-static gboolean
-panel_show_anyway(gpointer data)
+static void
+panel_size_changed(GtkWidget *widget, GtkAllocation *a, panel *p)
 {
-    ENTER;
-    gtk_widget_show_all(p->topgwin);
-    return FALSE;
+    if (p->aw == a->width && p->ah == a->height)
+        return;
+    p->width = p->orientation == GTK_ORIENTATION_HORIZONTAL ? a->width : a->height;
+    calculate_position(p);
+    gtk_window_move(GTK_WINDOW(p->topgwin), p->ax, p->ay);
+    if (p->round_corners)
+        make_round_corners(p);
+    if (p->setstrut)
+        panel_set_wm_strut(p);
 }
-
 
 static void
 panel_start(xconf *xc)
@@ -822,7 +746,13 @@ panel_start(xconf *xc)
     panel_parse_global(xconf_find(xc, "global", 0));
     for (i = 0; (pxc = xconf_find(xc, "plugin", i)); i++)
         panel_parse_plugin(pxc);
-    g_timeout_add(200, panel_show_anyway, NULL);
+    if (p->widthtype == WIDTH_REQUEST) {
+        gboolean horizontal = p->orientation == GTK_ORIENTATION_HORIZONTAL;
+        gtk_widget_set_size_request(p->topgwin, horizontal ? -1 : p->aw,
+            horizontal ? p->ah : -1);
+        g_signal_connect(p->topgwin, "size-allocate", G_CALLBACK(panel_size_changed), p);
+    }
+    gtk_widget_show(p->topgwin);
     RET();
 }
 
@@ -851,9 +781,10 @@ panel_stop(panel *p)
           (GdkFilterFunc)panel_event_filter, p);
     gtk_widget_destroy(p->topgwin);
     gtk_widget_destroy(p->menu);
+    g_clear_object(&p->bg);
     g_object_unref(fbev);
     //g_free(p->workarea);
-    gdk_flush();
+    gdk_display_flush(gdk_display_get_default());
     XFlush(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()));
     XSync(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), True);
     RET();
@@ -863,7 +794,7 @@ void
 usage()
 {
     ENTER;
-    printf("fbpanel %s - lightweight GTK2+ panel for UNIX desktops\n", version);
+    printf("fbpanel %s - lightweight GTK3 panel for UNIX desktops\n", version);
     printf("Command line options:\n");
     printf(" --help      -- print this help and exit\n");
     printf(" --version   -- print version and exit\n");
@@ -881,30 +812,21 @@ usage()
 void
 handle_error(Display * d, XErrorEvent * ev)
 {
-    char buf[256];
+    char buf[X_ERROR_TEXT_SIZE];
 
     ENTER;
-    XGetErrorText(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), ev->error_code, buf, 256);
+    XGetErrorText(GDK_DISPLAY_XDISPLAY(gdk_display_get_default()), ev->error_code, buf, sizeof(buf));
     DBG("fbpanel : X error: %s\n", buf);
 
     RET();
 }
 
-static void
-sig_usr1(int signum)
+static gboolean
+panel_signal(gpointer quit)
 {
-    if (signum != SIGUSR1)
-        return;
+    force_quit = GPOINTER_TO_INT(quit);
     gtk_main_quit();
-}
-
-static void
-sig_usr2(int signum)
-{
-    if (signum != SIGUSR2)
-        return;
-    gtk_main_quit();
-    force_quit = 1;
+    return G_SOURCE_CONTINUE;
 }
 
 static void
@@ -960,22 +882,17 @@ gchar *panel_get_profile_file()
 static void
 ensure_profile()
 {
-    gchar *cmd;
+    gchar *argv[] = { LIBEXECDIR "/make_profile", profile, NULL };
+    if (!*profile || strchr(profile, '/') || !strcmp(profile, ".") || !strcmp(profile, "..")) {
+        ERR("Invalid profile name\n");
+        exit(1);
+    }
 
-    if (g_file_test(profile_file,
-            G_FILE_TEST_EXISTS | G_FILE_TEST_IS_REGULAR))
-    {
+    if (g_file_test(profile_file, G_FILE_TEST_IS_REGULAR))
         return;
-    }
-    cmd = g_strdup_printf("%s %s", LIBEXECDIR "/fbpanel/make_profile",
-        profile);
-    g_spawn_command_line_sync(cmd, NULL, NULL, NULL, NULL);
-    g_free(cmd);
-    if (g_file_test(profile_file,
-            G_FILE_TEST_EXISTS | G_FILE_TEST_IS_REGULAR))
-    {
+    g_spawn_sync(NULL, argv, NULL, 0, NULL, NULL, NULL, NULL, NULL, NULL);
+    if (g_file_test(profile_file, G_FILE_TEST_IS_REGULAR))
         return;
-    }
     ERR("Can't open profile %s - %s\n", profile, profile_file);
     exit(1);
 }
@@ -989,17 +906,22 @@ main(int argc, char *argv[])
 
 //    gtk_set_locale();
     setlocale (LC_ALL, "");
-    gtk_init(&argc, &argv);
+    gdk_set_allowed_backends("x11");
+    gboolean have_display = gtk_init_check(&argc, &argv);
+    do_argv(argc, argv);
+    if (!have_display) {
+        ERR("fbpanel requires an X11 display\n");
+        return 1;
+    }
     XSetLocaleModifiers("");
     XSetErrorHandler((XErrorHandler) handle_error);
     fb_init();
-    do_argv(argc, argv);
     profile_file = g_build_filename(g_get_user_config_dir(),
         "fbpanel3", profile, NULL);
     ensure_profile();
     gtk_icon_theme_append_search_path(gtk_icon_theme_get_default(), IMGPREFIX);
-    signal(SIGUSR1, sig_usr1);
-    signal(SIGUSR2, sig_usr2);
+    g_unix_signal_add(SIGUSR1, panel_signal, GINT_TO_POINTER(FALSE));
+    g_unix_signal_add(SIGUSR2, panel_signal, GINT_TO_POINTER(TRUE));
 
     do {
         the_panel = p = g_new0(panel, 1);

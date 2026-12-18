@@ -153,7 +153,7 @@ Plugin {
             
 	    item {
 		name = Terminal
-		icon = terminal
+		icon = utilities-terminal
 		action = x-terminal
 	    }
             item {
@@ -196,12 +196,12 @@ Plugin {
     type = launchbar
     config {
         button {
-            icon = file-manager
+            icon = folder
             tooltip = File Manager
             action = x-file-manager
         }
         button {
-            icon = terminal
+            icon = utilities-terminal
             tooltip = Terminal
             action = x-terminal
         }
@@ -224,7 +224,7 @@ Plugin {
 Plugin {
     type = wincmd
     config {
-        icon = gnome-fs-desktop
+        icon = user-desktop
         tooltip = Left click to iconify all windows. Middle click to shade them.
     }
 }
@@ -296,7 +296,7 @@ Plugin {
     padding = 0
     config {
         #interface = ppp0
-        interface = eth0
+        interface = auto
         # set connection limits to make traffic graph more accurate
         TxLimit = 20
         RxLimit = 190
@@ -369,7 +369,7 @@ Plugin {
 Plugin {
     type = icons
     config {
-        DefaultIcon = %%datadir%%/fbpanel/images/default.xpm
+        DefaultIcon = @datadir@/images/default.xpm
         application {
             icon = gnome-terminal
             ClassName = XTerm

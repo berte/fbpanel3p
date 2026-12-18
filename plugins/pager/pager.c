@@ -55,16 +55,12 @@ typedef struct _desk   desk;
 typedef struct _pager_priv  pager_priv;
 
 #define MAX_DESK_NUM   20
+#define CURRENT_DESK_ALPHA 0.3
+#define OTHER_DESK_ALPHA 0.1
 /* map of a desktop */
 struct _desk {
     GtkWidget *da;
-    Pixmap xpix;
-    //GdkPixmap *gpix;
-    //GdkPixmap *pix;
-    cairo_surface_t *gpix;
-    cairo_surface_t *pix;
-    guint no, dirty, first;
-    gfloat scalew, scaleh;
+    guint no;
     pager_priv *pg;
 };
 
@@ -92,7 +88,7 @@ struct _pager_priv {
 
 
 static void pager_rebuild_all(FbEv *ev, pager_priv *pg);
-static void desk_draw_bg(pager_priv *pg, desk *d1);
+
 //static void pager_paint_frame(pager_priv *pg, gint no, GtkStateType state);
 
 static void pager_destructor(plugin_instance *p);
@@ -102,7 +98,7 @@ static inline void desk_set_dirty(desk *d);
 static inline void desk_set_dirty_all(pager_priv *pg);
 
 /*
-static void desk_clear_pixmap(desk *d);
+
 static gboolean task_remove_stale(Window *win, task *t, pager_priv *p);
 static gboolean task_remove_all(Window *win, task *t, pager_priv *p);
 */
@@ -189,205 +185,11 @@ task_get_sizepos(task *t)
 }
 
 
-static void
-task_update_pix(task *t, desk *d)
-{
-    int x, y, w, h;
-    GtkWidget *widget;
-    GdkDrawingContext *context = NULL;
-    cairo_t *cr = NULL;
-
-    ENTER;
-
-    g_return_if_fail(d->pix != NULL);
-
-    if (!TASK_VISIBLE(t))
-        RET();
-
-    if (t->desktop < d->pg->desknum &&
-          t->desktop != d->no)
-        RET();
-
-    x = (gfloat)t->x * d->scalew;
-    y = (gfloat)t->y * d->scaleh;
-    w = (gfloat)t->w * d->scalew;
-    //h = (gfloat)t->h * d->scaleh;
-    h = (t->nws.shaded) ? 3 : (gfloat)t->h * d->scaleh;
-    
-    if (w < 3 || h < 3)
-    	RET();
-
-    widget = GTK_WIDGET(d->da);
-    
-    context = gdk_window_begin_draw_frame (gtk_widget_get_window(widget), NULL);
-    cr = gdk_drawing_context_get_cairo_context (context);
-
-    //gdk_draw_rectangle (d->pix, (d->pg->focusedtask == t) ?  gtk_widget_get_style_context(widget)/*->bg_gc[GTK_STATE_SELECTED]*/ :
-    //			gtk_widget_get_style_context(widget)/*->bg_gc[GTK_STATE_NORMAL]*/, TRUE,x+1, y+1, w-1, h-1);
-    cairo_rectangle (cr, x + 1, y + 1, w - 1, h - 1);
-    cairo_fill(cr);
-    
-    //gdk_draw_rectangle (d->pix, (d->pg->focusedtask == t) ? gtk_widget_get_style_context(widget)/*->fg_gc[GTK_STATE_SELECTED]*/ :
-    //			gtk_widget_get_style_context(widget)/*->fg_gc[GTK_STATE_NORMAL]*/, FALSE, x, y, w, h);
-    cairo_rectangle (cr, x, y, w, h);
-    cairo_fill(cr);
-
-    cairo_destroy (cr);
-    
-    RET();
-}
-
-
-/*****************************************************************
- * Desk Functions                                                *
- *****************************************************************/
-static void
-desk_clear_pixmap(desk *d)
-{
-    GtkWidget *widget;
-    GdkDrawingContext *context;
-    cairo_t *cr;
-    GtkAllocation *allocation;
-
-    ENTER;
-    
-
-    DBG("d->no=%d\n", d->no);
-   
-   if (!d->pix)
-        RET();
-   
-   widget = GTK_WIDGET(d->da);
-   allocation = g_new0 (GtkAllocation, 1);
-   gtk_widget_get_allocation(GTK_WIDGET(widget), allocation); 
-   context = gdk_window_begin_draw_frame (gtk_widget_get_window(widget), NULL);
-   cr = gdk_drawing_context_get_cairo_context (context);
-   
-   if (d->pg->wallpaper && d->xpix != None) 
-   {
-       // gdk_draw_drawable (d->pix,  gtk_widget_get_style_context(widget)/*->dark_gc[GTK_STATE_NORMAL]*/, d->gpix,
-       //       		   0, 0, 0, 0, allocation->width, allocation->height);
-       gdk_cairo_set_source_window(cr, gtk_widget_get_window(widget), 0, 0);
-       cairo_rectangle(cr, 0, 0, allocation->width, allocation->height);
-       cairo_fill(cr);
-   } 
-   else 
-   {
-        //gdk_draw_rectangle (d->pix, ((d->no == d->pg->curdesk) ? gtk_widget_get_style_context(widget)/*->dark_gc[GTK_STATE_SELECTED]*/ :
-        //            	    gtk_widget_get_style_context(widget)/*->dark_gc[GTK_STATE_NORMAL]*/), TRUE, 0, 0, allocation->width, allocation->height);
-	cairo_rectangle (cr, 0, 0, allocation->width, allocation->height);
-       cairo_fill(cr);
-   }
-   
-   if (d->pg->wallpaper && d->no == d->pg->curdesk)
-   {
-        //gdk_draw_rectangle (d->pix, gtk_widget_get_style_context(widget)/*->light_gc[GTK_STATE_SELECTED]*/, FALSE, 0, 0,
-	//		    allocation->width -1, allocation->height -1);
-   
-	cairo_rectangle (cr, 0, 0, allocation->width - 1, allocation->height - 1);
-       cairo_fill(cr);
-   }
-
-   RET();
-}
-
-
-static void
-desk_draw_bg(pager_priv *pg, desk *d1)
-{
-    Pixmap xpix;
-    cairo_surface_t *gpix;
-    GdkPixbuf *p1, *p2;
-    //gint width, height, depth;
-    gint width, height;
-    FbBg *bg = pg->fbbg;
-    GtkWidget *widget = d1->da;
-    GtkAllocation *da_allocation = NULL;
-
-    GtkAllocation *allocation = g_new0 (GtkAllocation, 1);
-    gtk_widget_get_allocation(GTK_WIDGET(widget), allocation); 
-    GdkDrawingContext *drawing_context = gdk_window_begin_draw_frame (gtk_widget_get_window(widget), NULL);
-    cairo_t *cr = gdk_drawing_context_get_cairo_context (drawing_context);
-
-
-    ENTER;
-    if (d1->no) {
-        desk *d0 = d1->pg->desks[0];
-    	gtk_widget_get_allocation(d0->da, da_allocation);
-        if (d0->gpix && d0->xpix != None && da_allocation->width == allocation->width
-              && da_allocation->height == allocation->height) 
-	{
-            
-	    //gdk_draw_drawable(d1->gpix, widget->style->fg_gc[GTK_WIDGET_STATE (widget)], gtk_widget_get_style_context(widget),
-	    //			d0->gpix,0, 0, 0, 0, allocation->width, allocation->height);
-       	    gdk_cairo_set_source_window(cr, gtk_widget_get_window(widget), 0, 0);
-            
-	    d1->xpix = d0->xpix;
-            DBG("copy gpix from d0 to d%d\n", d1->no);
-            RET();
-        }
-    }
-    xpix = fb_bg_get_xrootpmap(bg);
-    d1->xpix = None;
-    width = allocation->width;
-    height = allocation->height;
-    DBG("w %d h %d\n", width, height);
-    if (width < 3 || height < 3)
-        RET();
-
-    // create new pix
-    xpix = fb_bg_get_xrootpmap(bg);
-    if (xpix == None)
-        RET();
-    
-    //depth = gdk_drawable_get_depth(gtk_widget_get_window(widget));
-    //gpix = fb_bg_get_xroot_pix_for_area(bg, 0, 0, gdk_screen_width(), gdk_screen_height(), depth);
-    gpix = fb_bg_get_xroot_pix_for_area(bg, 0, 0, width, height);
-    
-    if (!gpix) 
-    {
-        ERR("fb_bg_get_xroot_pix_for_area failed\n");
-    
-    	RET();
-    }
-    
-    //p1 = gdk_pixbuf_get_from_drawable(NULL, gpix, NULL, 0, 0, 0, 0, gdk_screen_width(), gdk_screen_height());
-    p1 = gdk_pixbuf_get_from_window( gtk_widget_get_window(widget), 0, 0, width, height);
-
-    if (!p1) {
-        ERR("gdk_pixbuf_get_from_drawable failed\n");
-        goto err_gpix;
-    }
-    p2 = gdk_pixbuf_scale_simple(p1, width, height,
-          			//GDK_INTERP_NEAREST
-          			//GDK_INTERP_TILES
-          			//GDK_INTERP_BILINEAR
-          			GDK_INTERP_HYPER);
-    if (!p2)
-    {
-        ERR("gdk_pixbuf_scale_simple failed\n");
-        goto err_p1;
-    }
-    
-    //gdk_draw_pixbuf(d1->gpix, widget->style->fg_gc[GTK_WIDGET_STATE (widget)],
-    gdk_cairo_set_source_pixbuf(cr, p2, width, height);
-
-    d1->xpix = xpix;
-    g_object_unref(p2);
- err_p1:
-    g_object_unref(p1);
- err_gpix:
-    g_object_unref(gpix);
-    RET();
-}
-
-
-
 static inline void
 desk_set_dirty(desk *d)
 {
     ENTER;
-    d->dirty = 1;
+
     gtk_widget_queue_draw(d->da);
     RET();
 }
@@ -415,80 +217,46 @@ desk_set_dirty_by_win(pager_priv *p, task *t)
     RET();
 }
 
-/* Redraw the screen from the backing pixmap */
-static gint
-desk_expose_event (GtkWidget *widget, GdkEventExpose *event, desk *d)
+static gboolean
+desk_draw(GtkWidget *widget, cairo_t *cr, desk *d)
 {
-    GdkDrawingContext *drawing_context = NULL;
-    cairo_t *cr = NULL;
- 
-    ENTER;
-    DBG("d->no=%d\n", d->no);
-
-    if (d->dirty) {
-        pager_priv *pg = d->pg;
-        task *t;
-        int j;
-
-        d->dirty = 0;
-        desk_clear_pixmap(d);
-        for (j = 0; j < pg->winnum; j++) {
-            if (!(t = g_hash_table_lookup(pg->htable, &pg->wins[j])))
-                continue;
-            task_update_pix(t, d);
-        }
+    pager_priv *pg = d->pg;
+    int w = gtk_widget_get_allocated_width(widget);
+    int h = gtk_widget_get_allocated_height(widget);
+    Display *display = GDK_DISPLAY_XDISPLAY(gtk_widget_get_display(widget));
+    double sx = (double)w / DisplayWidth(display, DefaultScreen(display));
+    double sy = (double)h / DisplayHeight(display, DefaultScreen(display));
+    GdkRGBA color;
+    GtkStyleContext *style = gtk_widget_get_style_context(widget);
+    gtk_style_context_get_color(style, gtk_widget_get_state_flags(widget), &color);
+    if (pg->fbbg) {
+        cairo_save(cr);
+        cairo_scale(cr, sx, sy);
+        fb_bg_paint(pg->fbbg, cr, 0, 0);
+        cairo_restore(cr);
     }
-    
-    //gdk_draw_drawable(gtk_widget_get_window(widget), //widget->style->fg_gc[GTK_WIDGET_STATE (widget)], gtk_widget_get_style_context(widget),
-    //      		d->pix, event->area.x, event->area.y, event->area.x, event->area.y, event->area.width, event->area.height);
-
-    drawing_context = gdk_window_begin_draw_frame (gtk_widget_get_window(widget), NULL);
-    cr = gdk_drawing_context_get_cairo_context (drawing_context);
-    gdk_cairo_set_source_window(cr, gtk_widget_get_window(widget), 0, 0);
-    cairo_rectangle(cr, event->area.x, event->area.y, event->area.width, event->area.height);
-    cairo_fill(cr);
-
-    RET(FALSE);
-}
-
-
-/* Upon realize and every resize creates a new backing pixmap of the appropriate size */
-static gint
-desk_configure_event (GtkWidget *widget, GdkEventConfigure *event, desk *d)
-{
-    int w, h;
-    
-    GtkAllocation *allocation = g_new0 (GtkAllocation, 1);
-    gtk_widget_get_allocation(GTK_WIDGET(widget), allocation);
-    GdkDisplay *display =  gdk_display_get_default();
-
-    ENTER;
-    w = allocation->width;
-    h = allocation->height;
-
-    DBG("d->no=%d %dx%d %dx%d\n", d->no, w, h, d->pg->daw, d->pg->dah);
-    if (d->pix)
-        g_object_unref(d->pix);
-    if (d->gpix)
-        g_object_unref(d->gpix);
-    //d->pix = gdk_pixmap_new(gtk_widget_get_window(widget), w, h, -1);
-    d->pix = gdk_window_create_similar_surface(gtk_widget_get_window(widget),  CAIRO_CONTENT_COLOR, w, h);
-    if (d->pg->wallpaper) {
-        //d->gpix = gdk_pixmap_new(gtk_widget_get_window(widget), w, h, -1);
-        d->gpix = gdk_window_create_similar_surface(gtk_widget_get_window(widget), CAIRO_CONTENT_COLOR, w, h);
-        desk_draw_bg(d->pg, d);
+    cairo_set_source_rgba(cr, color.red, color.green, color.blue,
+        d->no == pg->curdesk ? CURRENT_DESK_ALPHA : OTHER_DESK_ALPHA);
+    cairo_paint(cr);
+    for (int i = 0; i < pg->winnum; i++) {
+        task *t = g_hash_table_lookup(pg->htable, &pg->wins[i]);
+        if (!t || !TASK_VISIBLE(t) || t->nwwt.desktop || t->nwwt.dock ||
+            (t->desktop < pg->desknum && t->desktop != d->no))
+            continue;
+        cairo_rectangle(cr, t->x * sx, t->y * sy, t->w * sx,
+            t->nws.shaded ? PAGER_SHADED_HEIGHT_PX : t->h * sy);
+        cairo_set_source_rgba(cr, color.red, color.green, color.blue,
+            t == pg->focusedtask ? PAGER_ACTIVE_WINDOW_ALPHA : PAGER_INACTIVE_WINDOW_ALPHA);
+        cairo_fill(cr);
     }
-    d->scalew = gdk_monitor_get_scale_factor (gdk_display_get_monitor (display, 0));
-    //d->scaleh = (gfloat)w / (gfloat)gdk_screen_width();
-    desk_set_dirty(d);
-    RET(FALSE);
+    return FALSE;
 }
 
 static gint
 desk_button_press_event(GtkWidget * widget, GdkEventButton * event, desk *d)
 {
     ENTER;
-    if (event->type == GDK_BUTTON_PRESS && event->button == 3
+    if (event->type == GDK_BUTTON_PRESS && event->button == GDK_BUTTON_SECONDARY
           && event->state & GDK_CONTROL_MASK) {
         RET(FALSE);
     }
@@ -506,9 +274,6 @@ desk_new(pager_priv *pg, int i)
     g_assert(i < pg->desknum);
     d = pg->desks[i] = g_new0(desk, 1);
     d->pg = pg;
-    d->pix = NULL;
-    d->dirty = 0;
-    d->first = 1;
     d->no = i;
 
     d->da = gtk_drawing_area_new();
@@ -517,10 +282,7 @@ desk_new(pager_priv *pg, int i)
     gtk_widget_add_events (d->da, GDK_EXPOSURE_MASK
           | GDK_BUTTON_PRESS_MASK
           | GDK_BUTTON_RELEASE_MASK);
-    g_signal_connect (G_OBJECT (d->da), "expose_event",
-          (GCallback) desk_expose_event, (gpointer)d);
-    g_signal_connect (G_OBJECT (d->da), "configure_event",
-          (GCallback) desk_configure_event, (gpointer)d);
+    g_signal_connect(d->da, "draw", G_CALLBACK(desk_draw), d);
     g_signal_connect (G_OBJECT (d->da), "button_press_event",
          (GCallback) desk_button_press_event, (gpointer)d);
     gtk_widget_show_all(d->da);
@@ -534,12 +296,6 @@ desk_free(pager_priv *pg, int i)
 
     ENTER;
     d = pg->desks[i];
-    DBG("i=%d d->no=%d d->da=%p d->pix=%p\n",
-          i, d->no, d->da, d->pix);
-    if (d->pix)
-        g_object_unref(d->pix);
-    if (d->gpix)
-        g_object_unref(d->gpix);
     gtk_widget_destroy(d->da);
     g_free(d);
     RET();
@@ -754,7 +510,7 @@ pager_bg_changed(FbBg *bg, pager_priv *pg)
     ENTER;
     for (i = 0; i < pg->desknum; i++) {
         desk *d = pg->desks[i];
-        desk_draw_bg(pg, d);
+
         desk_set_dirty(d);
     }
     RET();
@@ -820,7 +576,8 @@ pager_constructor(plugin_instance *plug)
 #endif
 
     pg->htable = g_hash_table_new (g_int_hash, g_int_equal);
-    pg->box = plug->panel->my_box_new(TRUE, 1);
+    pg->box = gtk_box_new(plug->panel->orientation, 1);
+    gtk_box_set_homogeneous(GTK_BOX(pg->box), TRUE);
     gtk_container_set_border_width (GTK_CONTAINER (pg->box), 0);
     gtk_widget_show(pg->box);
 
@@ -828,8 +585,9 @@ pager_constructor(plugin_instance *plug)
     gtk_container_set_border_width (GTK_CONTAINER (plug->pwid), BORDER);
     gtk_container_add(GTK_CONTAINER(plug->pwid), pg->box);
 
-    //pg->ratio = (gfloat)gdk_screen_width() / (gfloat)gdk_screen_height();
-    pg->ratio = gdk_monitor_get_scale_factor (gdk_display_get_monitor (display, 0));
+    Display *dpy = GDK_DISPLAY_XDISPLAY(display);
+    pg->ratio = (gfloat)DisplayWidth(dpy, DefaultScreen(dpy)) /
+        DisplayHeight(dpy, DefaultScreen(dpy));
 
     if (plug->panel->orientation == GTK_ORIENTATION_HORIZONTAL) {
         pg->dah = plug->panel->ah - 2 * BORDER;

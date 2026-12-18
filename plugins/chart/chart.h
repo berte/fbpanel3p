@@ -9,7 +9,7 @@
 /* chart.h */
 typedef struct {
     plugin_instance plugin;
-    cairo_t **gc_cpu;
+    GdkRGBA *colors;
     GtkWidget *da;
 
     gint **ticks;

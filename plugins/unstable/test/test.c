@@ -14,13 +14,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-
 #include "panel.h"
 #include "misc.h"
 #include "plugin.h"
 
 //#define DEBUGPRN
 #include "dbg.h"
+
+#define TEST_CLOCK_MS 200
 
 
 #define WID_NUM 80
@@ -69,10 +70,11 @@ test_constructor(plugin_instance *p)
     while (get_line(p->fp, &s) != LINE_BLOCK_END) {
         ERR( "test: illegal in this context %s\n", s.str);
     }
-    dc->main = p->panel->my_box_new(TRUE, 1);
+    dc->main = gtk_box_new(p->panel->orientation, 1);
+    gtk_box_set_homogeneous(GTK_BOX(dc->main), TRUE);
     gtk_widget_show(dc->main);
     gtk_container_add(GTK_CONTAINER(p->pwid), dc->main);
-    dc->timer = g_timeout_add(200, clock_update, (gpointer)dc);
+    dc->timer = g_timeout_add(TEST_CLOCK_MS, clock_update, (gpointer)dc);
     RET(1);
 }
 

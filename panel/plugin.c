@@ -2,7 +2,6 @@
 #include "plugin.h"
 
 #include <gdk-pixbuf/gdk-pixbuf.h>
-#include <gdk-pixbuf-xlib/gdk-pixbuf-xlib.h>
 #include <gdk/gdk.h>
 #include <string.h>
 #include <stdlib.h>
@@ -16,6 +15,10 @@
 
 //#define DEBUGPRN
 #include "dbg.h"
+
+#define INFO_BORDER_PX 14
+#define INFO_PADDING_PX 5
+
 extern panel *the_panel;
 
 
@@ -179,7 +182,7 @@ plugin_start(plugin_instance *this)
         /* create a no-window widget and do not show it it's usefull to have
          * unmaped widget for invisible plugins so their indexes in plugin list
          * are the same as in panel->box. required for children reordering */
-        this->pwid = gtk_box_new(TRUE, 0);
+        this->pwid = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
         gtk_box_pack_start(GTK_BOX(this->panel->box), this->pwid, FALSE,
                 TRUE,0);
         gtk_widget_hide(this->pwid);
@@ -213,7 +216,7 @@ default_plugin_edit_config(plugin_instance *pl)
     gchar *msg;
 
     ENTER;
-    vbox = gtk_box_new(FALSE, 0);
+    vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     /* XXX: harcoded default profile name */
     msg = g_strdup_printf("Graphical '%s' plugin configuration\n is not "
           "implemented yet.\n"
@@ -225,8 +228,8 @@ default_plugin_edit_config(plugin_instance *pl)
     label = gtk_label_new(msg);
     gtk_label_set_line_wrap(GTK_LABEL(label), TRUE);
     gtk_label_set_selectable(GTK_LABEL(label), TRUE);
-    gtk_box_pack_end(GTK_BOX(vbox), label, TRUE, TRUE, 5);
-    gtk_container_set_border_width(GTK_CONTAINER(vbox), 14);
+    gtk_box_pack_end(GTK_BOX(vbox), label, TRUE, TRUE, INFO_PADDING_PX);
+    gtk_container_set_border_width(GTK_CONTAINER(vbox), INFO_BORDER_PX);
     g_free(msg);
 
     RET(vbox);

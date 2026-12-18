@@ -2,6 +2,16 @@
 #include "gconf.h"
 #include "panel.h"
 
+#define BLOCK_INDENT_PX 10
+#define SETTINGS_WIDTH_PX 400
+#define SETTINGS_HEIGHT_PX 500
+#define RADIUS_LIMIT_PX 30
+#define HIDDEN_LIMIT_PX 10
+#define ICON_LIMIT_PX 128
+#define WIDTH_LIMIT_PX 2300
+#define HEIGHT_LIMIT_PX 300
+#define MARGIN_LIMIT_PX 300
+
 //#define DEBUGPRN
 #include "dbg.h"
 
@@ -60,7 +70,7 @@ mk_effects_block(xconf *xc)
     gconf_block_add(gl_block, w, TRUE);
 
     /* effects */
-    effects_block = gconf_block_new((GCallback)effects_changed, xc, 10);
+    effects_block = gconf_block_new((GCallback)effects_changed, xc, BLOCK_INDENT_PX);
 
     /* transparency */
     w = gconf_edit_boolean(effects_block, xconf_get(xc, "transparent"),
@@ -84,7 +94,7 @@ mk_effects_block(xconf *xc)
     corner_block = gconf_block_new(NULL, NULL, INDENT_2);
     w = gtk_label_new(_("Radius is "));
     gconf_block_add(corner_block, w, TRUE);
-    w = gconf_edit_int(geom_block, xconf_get(xc, "roundcornersradius"), 0, 30);
+    w = gconf_edit_int(geom_block, xconf_get(xc, "roundcornersradius"), 0, RADIUS_LIMIT_PX);
     gconf_block_add(corner_block, w, FALSE);
     w = gtk_label_new(_("pixels"));
     gconf_block_add(corner_block, w, FALSE);
@@ -98,13 +108,13 @@ mk_effects_block(xconf *xc)
     ah_block = gconf_block_new(NULL, NULL, INDENT_2);
     w = gtk_label_new(_("Height when hidden is "));
     gconf_block_add(ah_block, w, TRUE);
-    w = gconf_edit_int(ah_block, xconf_get(xc, "heightwhenhidden"), 0, 10);
+    w = gconf_edit_int(ah_block, xconf_get(xc, "heightwhenhidden"), 0, HIDDEN_LIMIT_PX);
     gconf_block_add(ah_block, w, FALSE);
     w = gtk_label_new(_("pixels"));
     gconf_block_add(ah_block, w, FALSE);
     gconf_block_add(effects_block, ah_block->main, TRUE);
 
-    w = gconf_edit_int(effects_block, xconf_get(xc, "maxelemheight"), 0, 128);
+    w = gconf_edit_int(effects_block, xconf_get(xc, "maxelemheight"), 0, ICON_LIMIT_PX);
     gconf_block_add(effects_block, gtk_label_new(_("Max Element Height")), TRUE);
     gconf_block_add(effects_block, w, FALSE);
     gconf_block_add(gl_block, effects_block->main, TRUE);
@@ -143,7 +153,7 @@ mk_prop_block(xconf *xc)
     gconf_block_add(gl_block, w, TRUE);
 
     /* properties */
-    prop_block = gconf_block_new((GCallback)prop_changed, xc, 10);
+    prop_block = gconf_block_new((GCallback)prop_changed, xc, BLOCK_INDENT_PX);
 
     /* strut */
     w = gconf_edit_boolean(prop_block, xconf_get(xc, "setpartialstrut"),
@@ -186,8 +196,9 @@ geom_changed(gconf_block *b)
 
     GdkRectangle  geometry;
     GdkDisplay   *display = gtk_widget_get_display (b->main);
-    GdkWindow    *window  = gtk_widget_get_window  (b->main);
-    GdkMonitor   *monitor = gdk_display_get_monitor_at_window (display, window);
+    GdkMonitor   *monitor = gdk_display_get_primary_monitor(display);
+    if (!monitor)
+        monitor = gdk_display_get_monitor(display, 0);
     gdk_monitor_get_geometry (monitor, &geometry);
 
 
@@ -222,9 +233,9 @@ mk_geom_block(xconf *xc)
     gconf_block_add(gl_block, w, TRUE);
 
     /* geometry */
-    geom_block = gconf_block_new((GCallback)geom_changed, xc, 10);
+    geom_block = gconf_block_new((GCallback)geom_changed, xc, BLOCK_INDENT_PX);
 
-    w = gconf_edit_int(geom_block, xconf_get(xc, "width"), 0, 2300);
+    w = gconf_edit_int(geom_block, xconf_get(xc, "width"), 0, WIDTH_LIMIT_PX);
     gconf_block_add(geom_block, gtk_label_new(_("Width")), TRUE);
     gconf_block_add(geom_block, w, FALSE);
     width_spin = w;
@@ -234,7 +245,7 @@ mk_geom_block(xconf *xc)
     gconf_block_add(geom_block, w, FALSE);
     width_opt = w;
 
-    w = gconf_edit_int(geom_block, xconf_get(xc, "height"), 0, 300);
+    w = gconf_edit_int(geom_block, xconf_get(xc, "height"), 0, HEIGHT_LIMIT_PX);
     gconf_block_add(geom_block, gtk_label_new(_("Height")), TRUE);
     gconf_block_add(geom_block, w, FALSE);
 
@@ -249,12 +260,12 @@ mk_geom_block(xconf *xc)
     gconf_block_add(geom_block, w, FALSE);
     allign_opt = w;
 
-    w = gconf_edit_int(geom_block, xconf_get(xc, "xmargin"), 0, 300);
+    w = gconf_edit_int(geom_block, xconf_get(xc, "xmargin"), 0, MARGIN_LIMIT_PX);
     gconf_block_add(geom_block, gtk_label_new(_("X Margin")), TRUE);
     gconf_block_add(geom_block, w, FALSE);
     xmargin_spin = w;
 
-    w = gconf_edit_int(geom_block, xconf_get(xc, "ymargin"), 0, 300);
+    w = gconf_edit_int(geom_block, xconf_get(xc, "ymargin"), 0, MARGIN_LIMIT_PX);
     gconf_block_add(geom_block, gtk_label_new(_("Y Margin")), FALSE);
     gconf_block_add(geom_block, w, FALSE);
     ymargin_spin = w;
@@ -271,8 +282,8 @@ mk_tab_global(xconf *xc)
     GtkWidget *page;
 
     ENTER;
-    page = gtk_box_new(FALSE, 1);
-    gtk_container_set_border_width(GTK_CONTAINER(page), 10);
+    page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
+    gtk_container_set_border_width(GTK_CONTAINER(page), SETTINGS_BORDER_PX);
     gl_block = gconf_block_new(NULL, NULL, 0);
     gtk_box_pack_start(GTK_BOX(page), gl_block->main, FALSE, TRUE, 0);
 
@@ -296,8 +307,8 @@ mk_tab_profile(xconf *xc)
     gchar *s1;
 
     ENTER;
-    page = gtk_box_new(FALSE, 1);
-    gtk_container_set_border_width(GTK_CONTAINER(page), 10);
+    page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 1);
+    gtk_container_set_border_width(GTK_CONTAINER(page), SETTINGS_BORDER_PX);
 
     s1 = g_strdup_printf(_("You're using '<b>%s</b>' profile, stored at\n"
             "<tt>%s</tt>"), panel_get_profile(), panel_get_profile_file());
@@ -372,9 +383,9 @@ mk_dialog(xconf *oxc)
         				  NULL,
 					  flags,
 					  _("_OK"),
-					  GTK_RESPONSE_ACCEPT,
+					  GTK_RESPONSE_OK,
 					  _("_Cancel"),
-					  GTK_RESPONSE_REJECT,
+					  GTK_RESPONSE_CLOSE,
 					  NULL);
     g_free(name);
     DBG("connecting sugnal to %p\n",  dialog);
@@ -391,14 +402,14 @@ mk_dialog(xconf *oxc)
         (GCallback) dialog_cancel, xc);
 
     gtk_window_set_modal(GTK_WINDOW(dialog), FALSE);
-    gtk_window_set_default_size(GTK_WINDOW(dialog), 400, 500);
+    gtk_window_set_default_size(GTK_WINDOW(dialog), SETTINGS_WIDTH_PX, SETTINGS_HEIGHT_PX);
     gtk_window_set_icon_from_file(GTK_WINDOW(dialog),
         IMGPREFIX "/logo.png", NULL);
 
     nb = gtk_notebook_new();
     gtk_notebook_set_show_border (GTK_NOTEBOOK(nb), FALSE);
-    //gtk_container_add (GTK_CONTAINER (GTK_DIALOG(dialog)->vbox), nb);
-    gtk_container_add (GTK_CONTAINER (GTK_DIALOG(dialog)), nb);
+    gtk_box_pack_start(GTK_BOX(gtk_dialog_get_content_area(GTK_DIALOG(dialog))),
+        nb, TRUE, TRUE, 0);
 
     sw = mk_tab_global(xconf_get(xc, "global"));
     label = gtk_label_new(_("Panel"));

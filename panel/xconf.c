@@ -4,18 +4,19 @@
 #include <ctype.h>
 
 #include "xconf.h"
-#include "panel.h"
+#include <string.h>
 
-#define DEBUGPRN
+gchar *panel_get_profile_file(void);
+
 #include "dbg.h"
 
 
 enum { LINE_NONE, LINE_BLOCK_START, LINE_BLOCK_END, LINE_VAR };
 
-#define LINE_LENGTH 256
 typedef struct {
     int type;
-    gchar str[LINE_LENGTH];
+    gchar *str;
+    size_t capacity;
     gchar *t[2];
 } line;
 
@@ -262,7 +263,7 @@ read_line(FILE *fp, line *s)
     s->type = LINE_NONE;
     if (!fp)
         RET(s->type);
-    while (fgets(s->str, LINE_LENGTH, fp)) {
+    while (getline(&s->str, &s->capacity, fp) >= 0) {
         g_strstrip(s->str);
 
         if (s->str[0] == '#' || s->str[0] == 0) {
@@ -298,7 +299,7 @@ read_line(FILE *fp, line *s)
 static xconf *
 read_block(FILE *fp, gchar *name)
 {
-    line s;
+    line s = {0};
     xconf *x, *xs;
 
     x = xconf_new(name, NULL);
@@ -322,6 +323,7 @@ read_block(FILE *fp, gchar *name)
             exit(1);
         }
     }
+    free(s.str);
     return x;
 }
 

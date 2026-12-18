@@ -8,7 +8,6 @@
 //#include <X11/xpm.h>
 
 #include <gdk-pixbuf/gdk-pixbuf.h>
-#include <gdk-pixbuf-xlib/gdk-pixbuf-xlib.h>
 #include <gdk/gdk.h>
 
 
@@ -401,7 +400,7 @@ read_application(icons_priv *ics, xconf *xc)
     DBG("appname=%s classname=%s\n", appname, classname);
     if (!(fname || iname))
         goto error;
-    gp = fb_pixbuf_new(iname, fname, 48, 48, FALSE);  
+    gp = fb_pixbuf_new(iname, fname, WINDOW_ICON_SIZE, WINDOW_ICON_SIZE, FALSE);
     if (gp)
     {
         if ((data = pixbuf2argb(gp, &size)))

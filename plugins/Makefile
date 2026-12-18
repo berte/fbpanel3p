@@ -23,8 +23,12 @@ SUBDIRS := battery \
     systray \
     taskbar \
     tclock \
-    volume \
     wincmd \
     user
+
+include $(TOPDIR)/config.mk
+ifdef SOUND
+SUBDIRS += volume
+endif
 
 include $(TOPDIR)/.config/rules.mk

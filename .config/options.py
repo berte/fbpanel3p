@@ -1,8 +1,8 @@
 
 # Initialization. Create your opts here. Runs before command line processing.
 def init():
-    # standart autoconf options
-    opt_group_new('autoconf', 'Standart autoconf options')
+    # standard autoconf options
+    opt_group_new('autoconf', 'Standard autoconf options')
     opt_new("prefix", group = 'autoconf',
         help = "install architecture-independent files", metavar='DIR',
         default = lambda : '/usr')
@@ -60,18 +60,15 @@ def init():
 # their values. Just bear in mind: whatever you do here will end up in
 # config.h.
 def resolve():
-    # If user did not set sound on command line, it is autodetected.
-    if opt('sound') is None and pkg_exists('alsa', '--atleast-version=1.0.10'):
-        opt_set('sound', True)
-
-    # alsa is required, only if "sound" is enabled.
+    if opt('sound') is None:
+        opt_set('sound', pkg_exists('libpulse-mainloop-glib'))
     if opt('sound'):
-        # if alsa is not installed, will raise exception
-        opt_new_from_pkg('alsa', 'alsa', pversion = '--atleast-version=1.0.10')
+        opt_new_from_pkg('pulse', 'libpulse-mainloop-glib')
 
-    opt_new_from_pkg('gtk3', 'gtk+-3.0', pversion = '--atleast-version=3.20')
-    opt_new_from_pkg('gmodule2', 'gmodule-2.0')
-    opt_new_from_pkg('x11', 'x11')
+    opt_new_from_pkg("gtk3", "gtk+-x11-3.0", pversion="--atleast-version=3.22")
+    opt_new_from_pkg("gmodule2", "gmodule-2.0")
+    opt_new_from_pkg("cairo_xlib", "cairo-xlib")
+    opt_new_from_pkg("x11", "x11")
     opt_new('cflags_extra', default='-I$(TOPDIR)/panel')
 
 def detect_project_name():
@@ -96,5 +93,5 @@ def report():
         str += "yes\n"
     else:
         str += "no\n"
-    print str,
+    print(str, end="")
 

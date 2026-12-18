@@ -97,7 +97,7 @@ battery_update_os_proc(battery_priv *c)
 
     ENTER;
     c->exist = FALSE;
-    path = g_string_sized_new(200);
+    path = g_string_new(NULL);
     g_string_append(path, PROC_ACPI);
     len = path->len;
     if (!(dir = g_dir_open(path->str, 0, NULL))) {

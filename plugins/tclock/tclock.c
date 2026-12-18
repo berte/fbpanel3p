@@ -5,13 +5,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-
 #include "panel.h"
 #include "misc.h"
 #include "plugin.h"
 
 //#define DEBUGPRN
 #include "dbg.h"
+
+#define CLOCK_TEXT_SIZE 256
 
 /* 2010-04 Jared Minch  < jmminch@sourceforge.net >
  *     Calendar and transparency support
@@ -42,10 +43,10 @@ tclock_create_calendar(void)
     GtkWidget *calendar, *win;
 
     win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_default_size(GTK_WINDOW(win), 180, 180);
+    gtk_window_set_default_size(GTK_WINDOW(win), CALENDAR_SIZE, CALENDAR_SIZE);
     gtk_window_set_decorated(GTK_WINDOW(win), FALSE);
     gtk_window_set_resizable(GTK_WINDOW(win), FALSE);
-    gtk_container_set_border_width(GTK_CONTAINER(win), 5);
+    gtk_container_set_border_width(GTK_CONTAINER(win), CALENDAR_BORDER_PX);
     gtk_window_set_skip_taskbar_hint(GTK_WINDOW(win), TRUE);
     gtk_window_set_skip_pager_hint(GTK_WINDOW(win), TRUE);
     gtk_window_set_position(GTK_WINDOW(win), GTK_WIN_POS_MOUSE);
@@ -66,7 +67,7 @@ tclock_create_calendar(void)
 static gint
 clock_update(gpointer data)
 {
-    char output[256];
+    char output[CLOCK_TEXT_SIZE];
     time_t now;
     struct tm * detail;
     tclock_priv *dc;
@@ -167,7 +168,7 @@ tclock_constructor(plugin_instance *p)
     gtk_label_set_justify(GTK_LABEL(dc->clockw), GTK_JUSTIFY_CENTER);
     gtk_container_add(GTK_CONTAINER(dc->main), dc->clockw);
     gtk_widget_show_all(dc->main);
-    dc->timer = g_timeout_add(1000, (GSourceFunc) clock_update, (gpointer)dc);
+    dc->timer = g_timeout_add(CLOCK_UPDATE_MS, (GSourceFunc) clock_update, (gpointer)dc);
     gtk_container_add(GTK_CONTAINER(p->pwid), dc->main);
     RET(1);
 }

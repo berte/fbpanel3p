@@ -135,9 +135,9 @@ clicked (GtkWidget *widget, GdkEventButton *event, gpointer data)
     if (event->type != GDK_BUTTON_PRESS)
         RET(FALSE);
 
-    if (event->button == 1) {
+    if (event->button == GDK_BUTTON_PRIMARY) {
         toggle_iconify(wc);
-    } else if (event->button == 2) {
+    } else if (event->button == GDK_BUTTON_MIDDLE) {
         wc->action2 = 1 - wc->action2;
         toggle_shaded(wc, wc->action2);
         DBG("wincmd: shade all\n");
@@ -188,7 +188,7 @@ wincmd_constructor(plugin_instance *p)
         w = p->panel->max_elem_height;
         h = -1;
     }
-    button = fb_button_new(iname, fname, w, h, 0x202020, NULL);
+    button = fb_button_new(iname, fname, w, h, BUTTON_HIGHLIGHT, NULL);
     gtk_container_set_border_width(GTK_CONTAINER(button), 0);
     g_signal_connect(G_OBJECT(button), "button_press_event",
           G_CALLBACK(clicked), (gpointer)wc);

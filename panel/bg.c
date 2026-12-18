@@ -31,6 +31,7 @@
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 
+#include <cairo-xlib.h>
 #include "bg.h"
 #include "panel.h"
 
@@ -54,7 +55,6 @@ struct _FbBg {
 
     Window   xroot;
     Atom     id;
-    GC       gc;
     Display *dpy;
     Pixmap   pixmap;
 };
@@ -117,8 +117,7 @@ fb_bg_class_init (FbBgClass *klass)
 static void
 fb_bg_init (FbBg *bg)
 {
-    XGCValues  gcv;
-    uint mask;
+
 
     ENTER;
     //bg->dpy = GDK_DISPLAY();
@@ -126,15 +125,6 @@ fb_bg_init (FbBg *bg)
     bg->xroot = DefaultRootWindow(bg->dpy);
     bg->id = XInternAtom(bg->dpy, "_XROOTPMAP_ID", False);
     bg->pixmap = fb_bg_get_xrootpmap_real(bg);
-    gcv.ts_x_origin = 0;
-    gcv.ts_y_origin = 0;
-    gcv.fill_style = FillTiled;
-    mask = GCTileStipXOrigin | GCTileStipYOrigin | GCFillStyle;
-    if (bg->pixmap != None) {
-        gcv.tile = bg->pixmap;
-        mask |= GCTile ;
-    }
-    bg->gc = XCreateGC (bg->dpy, bg->xroot, mask, &gcv) ;
     RET();
 }
 
@@ -153,8 +143,9 @@ fb_bg_finalize (GObject *object)
 
     ENTER;
     bg = FB_BG (object);
-    XFreeGC(bg->dpy, bg->gc);
-    default_bg = NULL;
+    if (default_bg == bg)
+        default_bg = NULL;
+    G_OBJECT_CLASS(g_type_class_peek_parent(G_OBJECT_GET_CLASS(object)))->finalize(object);
 
     RET();
 }
@@ -201,120 +192,32 @@ fb_bg_get_xrootpmap_real(FbBg *bg)
 
 
 
-//GdkPixmap *
-//fb_bg_get_xroot_pix_for_area(FbBg *bg, gint x, gint y,
-cairo_surface_t *
-fb_bg_get_xroot_pix_for_area(FbBg *bg, gint x, gint y, gint width, gint height)
-{
-    //GdkPixmap *gbgpix;
-    cairo_surface_t *gbgpix;
-    Pixmap bgpix;
-
-    ENTER;
-    if (bg->pixmap == None)
-        RET(NULL);
-   
-    /* berte: TODO */
-    //gdk_pixmap_new(NULL, width, height, depth);
-    gbgpix = cairo_image_surface_create (CAIRO_FORMAT_A1, width, height);
-    
-    if (!gbgpix) {
-        ERR("gdk_pixmap_new failed\n");
-        RET(NULL);
-    }
-    //bgpix =  gdk_x11_drawable_get_xid(gbgpix);
-    //bgpix =  gdk_x11_window_get_xid(gbgpix);
-    GtkWidget* widget = gtk_offscreen_window_new();
-    bgpix = gdk_x11_window_get_xid(gtk_widget_get_window(widget));
-
-    XSetTSOrigin(bg->dpy, bg->gc, -x, -y) ;
-    XFillRectangle(bg->dpy, bgpix, bg->gc, 0, 0, width, height);
-    
-    RET(gbgpix);
-}
-
-//GdkPixmap *
-cairo_surface_t *
-fb_bg_get_xroot_pix_for_win(FbBg *bg, GtkWidget *widget)
-{
-    Window win;
-    Window dummy;
-    Pixmap bgpix;
-    //GdkPixmap *gbgpix;
-    cairo_surface_t  *gbgpix;
-    guint  width, height, border, depth;
-    int  x, y;
-//    GtkWidget* widget = NULL;
-
-    ENTER;
-    if (bg->pixmap == None)
-        RET(NULL);
-
-    //win = GDK_WINDOW_XWINDOW(widget->window);
-    widget = gtk_offscreen_window_new();
-    win = GDK_WINDOW_XID( gtk_widget_get_window(widget) );
-    if (!XGetGeometry(bg->dpy, win, &dummy, &x, &y, &width, &height, &border,
-              &depth)) {
-        DBG2("XGetGeometry failed\n");
-        RET(NULL);
-    }
-    if (width <= 1 || height <= 1)
-        RET(NULL);
-
-    XTranslateCoordinates(bg->dpy, win, bg->xroot, 0, 0, &x, &y, &dummy);
-    DBG("win=%lx %dx%d%+d%+d\n", win, width, height, x, y);
-    //gbgpix = gdk_pixmap_new(NULL, width, height, depth);
-    gbgpix = cairo_image_surface_create (CAIRO_FORMAT_A1, width, height);
-    if (!gbgpix) {
-        ERR("gdk_pixmap_new failed\n");
-        RET(NULL);
-    }
-    //bgpix =  gdk_x11_drawable_get_xid(gbgpix);
-    //bgpix =  gdk_x11_window_get_xid(gbgpix);
-    //GtkWidget* widget = gtk_offscreen_window_new();
-    bgpix = gdk_x11_window_get_xid(gtk_widget_get_window(widget));
-
-    XSetTSOrigin(bg->dpy, bg->gc, -x, -y) ;
-    XFillRectangle(bg->dpy, bgpix, bg->gc, 0, 0, width, height);
-    RET(gbgpix);
-}
-
 void
-//fb_bg_composite(GdkDrawable *base, GdkGC *gc, guint32 tintcolor, gint alpha)
-fb_bg_composite(GdkWindow *base, guint32 tintcolor, gint alpha)
+fb_bg_paint(FbBg *bg, cairo_t *cr, int x, int y)
 {
-    cairo_t *cr;
-    GdkDrawingContext *content;
-    ENTER;
-    
-//    cr = gdk_cairo_create(base);
-    content = gdk_window_begin_draw_frame(base, cairo_region_create());
-    cr = gdk_drawing_context_get_cairo_context(content);
-    //gdk_cairo_set_source_color(cr, tintcolor);
-    gdk_cairo_set_source_rgba(cr, NULL); //check GdkRGBA
-    cairo_paint_with_alpha(cr, (double) alpha / 255);
-    cairo_destroy(cr);
-    fb_bg_changed(fb_bg_get_for_display());
-    
-    RET();
-}
+    Window root;
+    int px, py;
+    unsigned int w, h, border, depth;
+    int screen = DefaultScreen(bg->dpy);
+    if (!bg->pixmap || !XGetGeometry(bg->dpy, bg->pixmap, &root, &px, &py,
+            &w, &h, &border, &depth) || depth != DefaultDepth(bg->dpy, screen))
+        return;
 
+    cairo_surface_t *surface = cairo_xlib_surface_create(bg->dpy, bg->pixmap,
+        DefaultVisual(bg->dpy, screen), w, h);
+    cairo_save(cr);
+    cairo_set_source_surface(cr, surface, -x, -y);
+    cairo_pattern_set_extend(cairo_get_source(cr), CAIRO_EXTEND_REPEAT);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    cairo_surface_destroy(surface);
+}
 
 static void
 fb_bg_changed(FbBg *bg)
 {
-    ENTER;
     bg->pixmap = fb_bg_get_xrootpmap_real(bg);
-    if (bg->pixmap != None) {
-        XGCValues  gcv;
-
-        gcv.tile = bg->pixmap;
-        XChangeGC(bg->dpy, bg->gc, GCTile, &gcv);
-        DBG("changed\n");
-    }
-    RET();
 }
-
 
 void fb_bg_notify_changed_bg(FbBg *bg)
 {

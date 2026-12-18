@@ -6,13 +6,14 @@
 #include <string.h>
 #include <strings.h>
 
-
 #include "panel.h"
 #include "misc.h"
 #include "plugin.h"
 
 //#define DEBUGPRN
 #include "dbg.h"
+
+#define MEM_UPDATE_MS 3000
 
 
 typedef struct
@@ -84,7 +85,7 @@ static void
 mem_usage()
 {
     FILE *fp;
-    char buf[160];
+    char buf[MEMINFO_LINE_SIZE];
     int i;
 
     fp = fopen("/proc/meminfo", "r");
@@ -124,7 +125,6 @@ static gboolean
 mem_update(mem_priv *mem)
 {
     gdouble mu, su;
-    char str[90];
     
     ENTER;
     mu = su = 0;
@@ -134,16 +134,16 @@ mem_update(mem_priv *mem)
         mu = (gdouble) stats.mem.used / (gdouble) stats.mem.total;
     if (stats.swap.total)
         su = (gdouble) stats.swap.used / (gdouble) stats.swap.total;
-    g_snprintf(str, sizeof(str),
+    g_autofree char *str = g_strdup_printf(
         "<b>Mem:</b> %d%%, %lu MB of %lu MB\n"
         "<b>Swap:</b> %d%%, %lu MB of %lu MB",
-        (int)(mu * 100), stats.mem.used >> 10, stats.mem.total >> 10,
-        (int)(su * 100), stats.swap.used >> 10, stats.swap.total >> 10);
+        (int)(mu * 100), stats.mem.used / KIB_PER_MIB, stats.mem.total / KIB_PER_MIB,
+        (int)(su * 100), stats.swap.used / KIB_PER_MIB, stats.swap.total / KIB_PER_MIB);
     DBG("%s\n", str);
     gtk_widget_set_tooltip_markup(mem->plugin.pwid, str);
-    gtk_progress_bar_set_fraction (GTK_PROGRESS_BAR(mem->mem_pb), mu);
+    gtk_level_bar_set_value (GTK_LEVEL_BAR(mem->mem_pb), mu);
     if (mem->show_swap)
-        gtk_progress_bar_set_fraction (GTK_PROGRESS_BAR(mem->swap_pb), su);
+        gtk_level_bar_set_value (GTK_LEVEL_BAR(mem->swap_pb), su);
     RET(TRUE);
 }
 
@@ -165,49 +165,45 @@ mem_constructor(plugin_instance *p)
 {
     mem_priv *mem;
     gint w, h;
-    //GtkProgressBarOrientation o;
-    GtkOrientable *o = NULL;
+    GtkOrientation o;
 
     ENTER;
     mem = (mem_priv *) p;
     XCG(p->xc, "ShowSwap", &mem->show_swap, enum, bool_enum);
-    mem->box = p->panel->my_box_new(FALSE, 0);
+    mem->box = gtk_box_new(p->panel->orientation, 0);
     gtk_container_set_border_width (GTK_CONTAINER (mem->box), 0);
 
     if (p->panel->orientation == GTK_ORIENTATION_HORIZONTAL)
     {
-        //o = GTK_PROGRESS_BOTTOM_TO_TOP;
-	gtk_orientable_set_orientation (o, GTK_ORIENTATION_VERTICAL);
-        w = 9;
+        o = GTK_ORIENTATION_VERTICAL;
+        w = MEMORY_BAR_PX;
         h = 0;
     }
     else
     {
-        //o = GTK_PROGRESS_LEFT_TO_RIGHT;
-	gtk_orientable_set_orientation (o, GTK_ORIENTATION_HORIZONTAL);
+        o = GTK_ORIENTATION_HORIZONTAL;
         w = 0;
-        h = 9;
+        h = MEMORY_BAR_PX;
     }  
-    mem->mem_pb = gtk_progress_bar_new();
+    mem->mem_pb = gtk_level_bar_new();
     gtk_box_pack_start(GTK_BOX(mem->box), mem->mem_pb, FALSE, FALSE, 0);
-    //gtk_progress_bar_set_orientation(GTK_PROGRESS_BAR(mem->mem_pb), o);
-    gtk_orientable_set_orientation(o, GTK_ORIENTATION_VERTICAL);
+    gtk_orientable_set_orientation(GTK_ORIENTABLE(mem->mem_pb), o);
+    gtk_level_bar_set_inverted(GTK_LEVEL_BAR(mem->mem_pb), o == GTK_ORIENTATION_VERTICAL);
     gtk_widget_set_size_request(mem->mem_pb, w, h);
 
     if (mem->show_swap)
     {
-        mem->swap_pb = gtk_progress_bar_new();
+        mem->swap_pb = gtk_level_bar_new();
         gtk_box_pack_start(GTK_BOX(mem->box), mem->swap_pb, FALSE, FALSE, 0);
-        //gtk_progress_bar_set_orientation(GTK_PROGRESS_BAR(mem->swap_pb), o);
-        gtk_orientable_set_orientation(o, GTK_ORIENTATION_HORIZONTAL);
+        gtk_orientable_set_orientation(GTK_ORIENTABLE(mem->swap_pb), o);
+        gtk_level_bar_set_inverted(GTK_LEVEL_BAR(mem->swap_pb), o == GTK_ORIENTATION_VERTICAL);
         gtk_widget_set_size_request(mem->swap_pb, w, h);
     }
 
     gtk_widget_show_all(mem->box);
     gtk_container_add(GTK_CONTAINER(p->pwid), mem->box);
-    gtk_widget_set_tooltip_markup(mem->plugin.pwid, "XXX");
     mem_update(mem);
-    mem->timer = g_timeout_add(3000, (GSourceFunc) mem_update, (gpointer)mem);
+    mem->timer = g_timeout_add(MEM_UPDATE_MS, (GSourceFunc) mem_update, (gpointer)mem);
     RET(1);
 }
 

@@ -2,11 +2,12 @@
 
 TOPDIR := ../..
 
+
 TEXT = fbpanel.1
 all : $(TEXT)
 CLEANLIST += $(TEXT)
 
-install :
+install : $(TEXT)
 	$Qinstall -d $(DESTDIR)$(MANDIR)
 	$Qinstall -m 644 $(TEXT) $(DESTDIR)$(MANDIR)
 

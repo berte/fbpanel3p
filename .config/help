@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 
 import re, os, sys, textwrap
 # Formats help message
@@ -9,7 +9,7 @@ text = sys.stdin.read()
 def fmt_2cols(name):
     global text
 
-    text = re.sub('(?mi)\s*\n\s+', ' ', text)
+    text = re.sub(r'(?mi)\s*\n\s+', ' ', text)
     text = [ t for t in text.split('\n') if t ]
     cols = []
     for t in text:
@@ -29,7 +29,7 @@ def fmt_2cols(name):
     text.strip()
 
     if text:
-        print "%s:\n%s" % (name, text)
+        print("%s:\n%s" % (name, text))
 
 
 def fmt_pre():
@@ -40,9 +40,9 @@ def fmt_pre():
             tok2.append(t.strip())
 
     for i, t in enumerate(tok2):
-        print 'Example %d:' % (i+1)
-        print t
-        print
+        print('Example %d:' % (i+1))
+        print(t)
+        print()
 
 if sys.argv[1] == 'variable':
     fmt_2cols('Variables')
@@ -51,4 +51,4 @@ elif sys.argv[1] == 'target':
 elif sys.argv[1] == 'example':
     fmt_pre()
 else:
-    raise Exception, 'Unknown arg: ' + sys.argv[1]
+    raise ValueError("Unknown arg " + sys.argv[1])

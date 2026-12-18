@@ -5,8 +5,13 @@
  */
 
 #include "../chart/chart.h"
+#include "interface.h"
 #include <stdlib.h>
 #include <string.h>
+
+#define NETDEV_LINE_SIZE 256
+#define DEFAULT_RX_KIB_S 120
+#define DEFAULT_TX_KIB_S 12
 
 //#define DEBUGPRN
 #include "dbg.h"
@@ -55,15 +60,18 @@ static int
 net_get_load_real(net_priv *c, struct net_stat *net)
 {
     FILE *stat;
-    char buf[256], *s = NULL;
+    char buf[NETDEV_LINE_SIZE], *s = NULL;
 
     stat = fopen("/proc/net/dev", "r");
     if(!stat)
         return -1;
-    if (fgets(buf, 256, stat));
-    if (fgets(buf, 256, stat));
+    /* Skip the two header lines in /proc/net/dev. */
+    if (!fgets(buf, sizeof(buf), stat) || !fgets(buf, sizeof(buf), stat)) {
+        fclose(stat);
+        return -1;
+    }
 
-    while (!s && !feof(stat) && fgets(buf, 256, stat))
+    while (!s && !feof(stat) && fgets(buf, sizeof(buf), stat))
         s = g_strrstr(buf, c->iface);
     fclose(stat);
     if (!s)
@@ -85,29 +93,22 @@ net_get_load_real(net_priv *c, struct net_stat *net)
 static void
 init_net_stats(net_priv *c)
 {
-    int mib[6] = {
-        CTL_NET,
-        PF_LINK,
-        NETLINK_GENERIC,
-        IFMIB_SYSTEM,
-        IFMIB_IFCOUNT
-    };
+    int count_mib[] = { CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_SYSTEM, IFMIB_IFCOUNT };
     u_int count = 0;
     struct ifmibdata ifmd;
     size_t len = sizeof(count);
 
     c->ifmib_row = 0;
-    if (sysctl(mib, 5, (void *)&count, &len, NULL, 0) != 0)
+    if (sysctl(count_mib, G_N_ELEMENTS(count_mib), (void *)&count, &len, NULL, 0) != 0)
         return;
 
-    mib[3] = IFMIB_IFDATA;
-    mib[5] = IFDATA_GENERAL;
-    len = sizeof(ifmd);
-    for (mib[4] = 1; mib[4] <= count; mib[4]++) {
-        if (sysctl(mib, 6, (void *)&ifmd, &len, NULL, 0) != 0)
+    for (u_int row = 1; row <= count; row++) {
+        int mib[] = { CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, row, IFDATA_GENERAL };
+        len = sizeof(ifmd);
+        if (sysctl(mib, G_N_ELEMENTS(mib), (void *)&ifmd, &len, NULL, 0) != 0)
             continue;
         if (strcmp(ifmd.ifmd_name, c->iface) == 0) {
-            c->ifmib_row = mib[4];
+            c->ifmib_row = row;
             break;
         }
     }
@@ -116,7 +117,7 @@ init_net_stats(net_priv *c)
 static int
 net_get_load_real(net_priv *c, struct net_stat *net)
 {
-    int mib[6] = {
+    int mib[] = {
         CTL_NET,
         PF_LINK,
         NETLINK_GENERIC,
@@ -130,7 +131,7 @@ net_get_load_real(net_priv *c, struct net_stat *net)
     if (!c->ifmib_row)
         return -1;
 
-    if (sysctl(mib, sizeof(mib)/sizeof(mib[0]), &ifmd, &len, NULL, 0) != 0)
+    if (sysctl(mib, G_N_ELEMENTS(mib), &ifmd, &len, NULL, 0) != 0)
         return -1;
 
     net->tx = ifmd.ifmd_data.ifi_obytes;
@@ -145,7 +146,6 @@ net_get_load(net_priv *c)
 {
     struct net_stat net, net_diff;
     float total[2];
-    char buf[256];
 
     ENTER;
     memset(&net, 0, sizeof(net));
@@ -155,8 +155,8 @@ net_get_load(net_priv *c)
     if (net_get_load_real(c, &net))
         goto end;
 
-    net_diff.tx = ((net.tx - c->net_prev.tx) >> 10) / CHECK_PERIOD;
-    net_diff.rx = ((net.rx - c->net_prev.rx) >> 10) / CHECK_PERIOD;
+    net_diff.tx = ((net.tx - c->net_prev.tx) / BYTES_PER_KIB) / CHECK_PERIOD;
+    net_diff.rx = ((net.rx - c->net_prev.rx) / BYTES_PER_KIB) / CHECK_PERIOD;
 
     c->net_prev = net;
     total[0] = (float)(net_diff.tx) / c->max;
@@ -165,7 +165,7 @@ net_get_load(net_priv *c)
 end:
     DBG("%f %f %ul %ul\n", total[0], total[1], net_diff.tx, net_diff.rx);
     k->add_tick(&c->chart, total);
-    g_snprintf(buf, sizeof(buf), "<b>%s:</b>\nD %lu Kbs, U %lu Kbs",
+    g_autofree char *buf = g_strdup_printf("<b>%s:</b>\nD %lu Kbs, U %lu Kbs",
         c->iface, net_diff.rx, net_diff.tx);
     gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, buf);
     RET(TRUE);
@@ -183,11 +183,12 @@ net_constructor(plugin_instance *p)
     c = (net_priv *) p;
 
     c->iface = "eth0";
-    c->max_rx = 120;
-    c->max_tx = 12;
+    c->max_rx = DEFAULT_RX_KIB_S;
+    c->max_tx = DEFAULT_TX_KIB_S;
     c->colors[0] = "violet";
     c->colors[1] = "blue";
     XCG(p->xc, "interface", &c->iface, str);
+    c->iface = network_interface(c->iface);
     XCG(p->xc, "RxLimit", &c->max_rx, int);
     XCG(p->xc, "TxLimit", &c->max_tx, int);
     XCG(p->xc, "TxColor", &c->colors[0], str);
@@ -199,7 +200,7 @@ net_constructor(plugin_instance *p)
     k->set_rows(&c->chart, 2, c->colors);
     gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, "<b>Net</b>");
     net_get_load(c);
-    c->timer = g_timeout_add(CHECK_PERIOD * 1000,
+    c->timer = g_timeout_add(CHECK_PERIOD * MS_PER_SECOND,
         (GSourceFunc) net_get_load, (gpointer) c);
     RET(1);
 }
@@ -213,6 +214,7 @@ net_destructor(plugin_instance *p)
     ENTER;
     if (c->timer)
         g_source_remove(c->timer);
+    g_free(c->iface);
     PLUGIN_CLASS(k)->destructor(p);
     class_put("chart");
     RET();

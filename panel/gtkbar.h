@@ -28,8 +28,7 @@
 #define __GTK_BAR_H__
 
 
-#include <gdk/gdk.h>
-//#include <gtk/gtkbox.h>
+#include <gtk/gtk.h>
 
 
 #ifdef __cplusplus
@@ -50,7 +49,8 @@ typedef struct _GtkBarClass  GtkBarClass;
 
 struct _GtkBar
 {
-    GtkBox box;
+    GtkFixed fixed;
+    gint spacing;
     gint child_height, child_width;
     gint dimension;
     GtkOrientation orient;
@@ -58,7 +58,7 @@ struct _GtkBar
 
 struct _GtkBarClass
 {
-    GtkBoxClass parent_class;
+    GtkFixedClass parent_class;
 };
 
 

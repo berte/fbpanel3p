@@ -16,6 +16,11 @@
 //#define DEBUGPRN
 #include "dbg.h"
 
+#define MENU_HIGHLIGHT 0x702020
+#define MENU_ITEM_GAP_PX 6
+#define MENU_CHECK_MS 30000
+#define MENU_REBUILD_DELAY_MS 2000
+
 xconf *xconf_new_from_systemmenu();
 gboolean systemmenu_changed(time_t btime);
 static void menu_create(plugin_instance *p); 
@@ -88,9 +93,9 @@ menu_create_item(xconf *xc, GtkWidget *menu, menu_priv *m)
     
     cmd = name = fname = action = iname = NULL;
     XCG(xc, "name", &name, str);
-    //mi = gtk_image_menu_item_new_with_label(name ? name : "");
-    mi = gtk_menu_item_new_with_label(name ? name : "");
-    gtk_container_set_border_width(GTK_CONTAINER(mi), 0);
+    mi = gtk_menu_item_new();
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, MENU_ITEM_GAP_PX);
+    gtk_container_add(GTK_CONTAINER(mi), box);
     XCG(xc, "image", &fname, str);
     fname = expand_tilda(fname);
     XCG(xc, "icon", &iname, str);
@@ -100,11 +105,12 @@ menu_create_item(xconf *xc, GtkWidget *menu, menu_priv *m)
         
         if ((pb = fb_pixbuf_new(iname, fname, m->icon_size, m->icon_size, FALSE)))
         {
-            //gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(mi), gtk_image_new_from_pixbuf(pb));
-	    g_signal_connect (mi, "activate", NULL, menu);
+            gtk_box_pack_start(GTK_BOX(box), gtk_image_new_from_pixbuf(pb), FALSE, FALSE, 0);
             g_object_unref(G_OBJECT(pb));
         }
     }
+    gtk_box_pack_start(GTK_BOX(box), gtk_label_new(name ? name : ""), FALSE, FALSE, 0);
+    gtk_widget_show_all(box);
     g_free(fname);
 
     if (menu)
@@ -198,7 +204,7 @@ menu_create(plugin_instance *p)
         G_CALLBACK(menu_unmap), p);
     m->btime = time(NULL);
     if (m->has_system_menu) 
-        m->tout = g_timeout_add(30000, (GSourceFunc) check_system_menu, p);
+        m->tout = g_timeout_add(MENU_CHECK_MS, (GSourceFunc) check_system_menu, p);
     RET();
 }
 
@@ -232,19 +238,19 @@ my_button_pressed(GtkWidget *widget, GdkEventButton *event, plugin_instance *p)
     menu_priv *m = (menu_priv *) p;
 
     ENTER;
-    GtkAllocation *allocation = g_new0 (GtkAllocation, 1);
-    gtk_widget_get_allocation(GTK_WIDGET(widget), allocation); 
+    GtkAllocation allocation;
+    gtk_widget_get_allocation(widget, &allocation);
 
     /* propagate Control-Button3 to the panel */
-    if (event->type == GDK_BUTTON_PRESS && event->button == 3
+    if (event->type == GDK_BUTTON_PRESS && event->button == GDK_BUTTON_SECONDARY
         && event->state & GDK_CONTROL_MASK)
     {
         RET(FALSE);
     }
 
     if ((event->type == GDK_BUTTON_PRESS)
-        && (event->x >=0 && event->x < allocation->width)
-        && (event->y >=0 && event->y < allocation->height))
+        && (event->x >=0 && event->x < allocation.width)
+        && (event->y >=0 && event->y < allocation.height))
     {
         if (!m->menu)
             menu_create(p);
@@ -287,7 +293,7 @@ make_button(plugin_instance *p, xconf *xc)
     XCG(xc, "icon", &iname, str);
     if (fname || iname)
     {
-        m->bg = fb_button_new(iname, fname, w, h, 0x702020, NULL);
+        m->bg = fb_button_new(iname, fname, w, h, MENU_HIGHLIGHT, NULL);
         gtk_container_add(GTK_CONTAINER(p->pwid), m->bg);
         if (p->panel->transparent)
             gtk_bgbox_set_background(m->bg, BG_INHERIT, 0, 0);
@@ -319,7 +325,7 @@ schedule_rebuild_menu(plugin_instance *p)
     ENTER;
     if (!m->rtout) {
         DBG("scheduling menu rebuild p=%p\n", p);
-        m->rtout = g_timeout_add(2000, (GSourceFunc) rebuild_menu, p);
+        m->rtout = g_timeout_add(MENU_REBUILD_DELAY_MS, (GSourceFunc) rebuild_menu, p);
     }
     RET();
 

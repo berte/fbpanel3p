@@ -57,12 +57,7 @@ typedef struct _FbBg      FbBg;
 
 GType 		  fb_bg_get_type (void);
 FbBg *		  fb_bg_new (void);
-//void 		  fb_bg_composite (GdkDrawable *base, GdkGC *gc, guint32 tintcolor, gint alpha);
-void 		  fb_bg_composite (GdkWindow *base, guint32 tintcolor, gint alpha);
-//GdkPixmap*	  fb_bg_get_xroot_pix_for_win (FbBg *bg, GtkWidget *widget);
-cairo_surface_t * fb_bg_get_xroot_pix_for_win (FbBg *bg, GtkWidget *widget);
-//GdkPixmap*	  fb_bg_get_xroot_pix_for_area (FbBg *bg,gint x, gint y, gint width, gint height, gint depth);
-cairo_surface_t * fb_bg_get_xroot_pix_for_area (FbBg *bg,gint x, gint y, gint width, gint height);
+void fb_bg_paint(FbBg *bg, cairo_t *cr, int x, int y);
 Pixmap 		  fb_bg_get_xrootpmap (FbBg *bg);
 void 		  fb_bg_notify_changed_bg (FbBg *bg);
 FbBg*		fb_bg_get_for_display (void);

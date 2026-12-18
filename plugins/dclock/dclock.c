@@ -12,27 +12,23 @@
 #include "panel.h"
 #include "misc.h"
 #include "plugin.h"
+#include "glyphs.h"
 
-#define DEBUGPRN
 #include "dbg.h"
 
 
 #define TOOLTIP_FMT    "%A %x"
-#define CLOCK_24H_FMT  "%R"
-#define CLOCK_12H_FMT  "%I:%M"
 
 #define CLOCK_24H_FMT     "%R"
 #define CLOCK_24H_SEC_FMT "%T"
 #define CLOCK_12H_FMT     "%I:%M"
 #define CLOCK_12H_SEC_FMT "%I:%M:%S"
 
-#define COLON_WIDTH   7
-#define COLON_HEIGHT  5
+#define COLON_TILE_SIZE 8
 #define VCOLON_WIDTH   10
 #define VCOLON_HEIGHT  6
-#define DIGIT_WIDTH   11
-#define DIGIT_HEIGHT  15
 #define SHADOW 2
+#define ORIGINAL_GLYPH_COLOR 0xff000000
 
 #define STR_SIZE  64
 
@@ -69,10 +65,10 @@ dclock_create_calendar()
     GtkWidget *calendar, *win;
 
     win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_default_size(GTK_WINDOW(win), 180, 180);
+    gtk_window_set_default_size(GTK_WINDOW(win), CALENDAR_SIZE, CALENDAR_SIZE);
     gtk_window_set_decorated(GTK_WINDOW(win), FALSE);
     gtk_window_set_resizable(GTK_WINDOW(win), FALSE);
-    gtk_container_set_border_width(GTK_CONTAINER(win), 5);
+    gtk_container_set_border_width(GTK_CONTAINER(win), CALENDAR_BORDER_PX);
     gtk_window_set_skip_taskbar_hint(GTK_WINDOW(win), TRUE);
     gtk_window_set_skip_pager_hint(GTK_WINDOW(win), TRUE);
     gtk_window_set_position(GTK_WINDOW(win), GTK_WIN_POS_MOUSE);
@@ -92,7 +88,7 @@ static gboolean
 clicked(GtkWidget *widget, GdkEventButton *event, dclock_priv *dc)
 {
     ENTER;
-    if (event->type == GDK_BUTTON_PRESS && event->button == 3
+    if (event->type == GDK_BUTTON_PRESS && event->button == GDK_BUTTON_SECONDARY
             && event->state & GDK_CONTROL_MASK)
     {
         RET(FALSE);
@@ -140,7 +136,7 @@ clock_update(dclock_priv *dc)
             if (isdigit(*tmp))
             {
                 i = *tmp - '0';
-                gdk_pixbuf_copy_area(dc->glyphs, i * 20, 0,
+                gdk_pixbuf_copy_area(dc->glyphs, i * GLYPH_STRIDE, 0,
                     DIGIT_WIDTH, DIGIT_HEIGHT,
                     dc->clock, x, y);
                 x += DIGIT_WIDTH;
@@ -148,14 +144,14 @@ clock_update(dclock_priv *dc)
             else if (*tmp == ':')
             {
                 if (dc->orientation == GTK_ORIENTATION_HORIZONTAL) {
-                    gdk_pixbuf_copy_area(dc->glyphs, 10 * 20, 0,
-                        COLON_WIDTH, DIGIT_HEIGHT - 2,
-                        dc->clock, x, y + 2);
+                    gdk_pixbuf_copy_area(dc->glyphs, COLON_INDEX * GLYPH_STRIDE, 0,
+                        COLON_WIDTH, DIGIT_HEIGHT - SHADOW,
+                        dc->clock, x, y + SHADOW);
                     x += COLON_WIDTH;
                 } else {
                     x = SHADOW;
                     y += DIGIT_HEIGHT;
-                    gdk_pixbuf_copy_area(dc->glyphs, 10 * 20, 0,
+                    gdk_pixbuf_copy_area(dc->glyphs, COLON_INDEX * GLYPH_STRIDE, 0,
                         VCOLON_WIDTH, VCOLON_HEIGHT,
                         dc->clock, x + DIGIT_WIDTH / 2, y);
                     y += VCOLON_HEIGHT;
@@ -167,7 +163,7 @@ clock_update(dclock_priv *dc)
             }
         }
         DBG("\n");
-        gtk_widget_queue_draw(dc->main);
+        gtk_image_set_from_pixbuf(GTK_IMAGE(dc->main), dc->clock);
     }
     
     if (dc->calendar_window || !strftime(output, sizeof(output),
@@ -228,10 +224,8 @@ dclock_create_pixbufs(dclock_priv *dc)
     
     ENTER;
     width = height = SHADOW;
-    width += COLON_WIDTH + 4 * DIGIT_WIDTH;
+    width += clock_line_width(dc->show_seconds ? 3 : 2);
     height += DIGIT_HEIGHT;
-    if (dc->show_seconds)
-        width += COLON_WIDTH + 2 * DIGIT_WIDTH;
     if (dc->orientation == GTK_ORIENTATION_VERTICAL) {
         DBG("width=%d height=%d aw=%d\n", width, height, dc->plugin.panel->aw);
         if (width < dc->plugin.panel->aw) {
@@ -239,13 +233,14 @@ dclock_create_pixbufs(dclock_priv *dc)
             goto done;
         }
         width = height = SHADOW;
-        ch = gdk_pixbuf_new_subpixbuf(dc->glyphs, 200, 0, 8, 8);
-        cv = gdk_pixbuf_rotate_simple(ch, 270);
-        gdk_pixbuf_copy_area(cv, 0, 0, 8, 8, ch, 0, 0);
+        ch = gdk_pixbuf_new_subpixbuf(dc->glyphs, COLON_INDEX * GLYPH_STRIDE, 0,
+            COLON_TILE_SIZE, COLON_TILE_SIZE);
+        cv = gdk_pixbuf_rotate_simple(ch, GDK_PIXBUF_ROTATE_CLOCKWISE);
+        gdk_pixbuf_copy_area(cv, 0, 0, COLON_TILE_SIZE, COLON_TILE_SIZE, ch, 0, 0);
         g_object_unref(cv);
         g_object_unref(ch);
         height += DIGIT_HEIGHT * 2 + VCOLON_HEIGHT;
-        width += DIGIT_WIDTH * 2;
+        width += CLOCK_PAIR_WIDTH;
         if (dc->show_seconds)
             height += VCOLON_HEIGHT + DIGIT_HEIGHT;
     }
@@ -265,6 +260,8 @@ dclock_destructor(plugin_instance *p)
     if (dc->timer)
         g_source_remove(dc->timer);
     gtk_widget_destroy(dc->main);
+    g_clear_object(&dc->clock);
+    g_clear_object(&dc->glyphs);
     RET();
 }
 
@@ -285,7 +282,7 @@ dclock_constructor(plugin_instance *p)
     dc->cfmt = NULL;
     dc->tfmt = TOOLTIP_FMT;
     dc->action = NULL;
-    dc->color = 0xff000000;
+    dc->color = ORIGINAL_GLYPH_COLOR;
     dc->show_seconds = FALSE;
     dc->hours_view = DC_24H;
     dc->orientation = p->panel->orientation;
@@ -316,7 +313,7 @@ dclock_constructor(plugin_instance *p)
     else
         dc->cfmt = (dc->show_seconds) ? CLOCK_12H_SEC_FMT : CLOCK_12H_FMT;
     dclock_create_pixbufs(dc);
-    if (dc->color != 0xff000000)
+    if (dc->color != ORIGINAL_GLYPH_COLOR)
         dclock_set_color(dc->glyphs, dc->color);
   
     dc->main = gtk_image_new_from_pixbuf(dc->clock);
@@ -325,8 +322,8 @@ dclock_constructor(plugin_instance *p)
     gtk_widget_set_valign(dc->main, GTK_ALIGN_CENTER);
 
     //gtk_misc_set_padding(GTK_MISC(dc->main), 1, 1);
-    gtk_widget_set_margin_start(dc->main, 1);
-    gtk_widget_set_margin_end(dc->main, 1);
+    gtk_widget_set_margin_start(dc->main, dc->orientation == GTK_ORIENTATION_HORIZONTAL);
+    gtk_widget_set_margin_end(dc->main, dc->orientation == GTK_ORIENTATION_HORIZONTAL);
     gtk_widget_set_margin_top(dc->main, 1);
     gtk_widget_set_margin_bottom(dc->main, 1);
 
@@ -335,7 +332,7 @@ dclock_constructor(plugin_instance *p)
     g_signal_connect (G_OBJECT (p->pwid), "button_press_event",
             G_CALLBACK (clicked), (gpointer) dc);
     gtk_widget_show_all(dc->main);
-    dc->timer = g_timeout_add(1000, (GSourceFunc) clock_update, (gpointer)dc);
+    dc->timer = g_timeout_add(CLOCK_UPDATE_MS, (GSourceFunc) clock_update, (gpointer)dc);
     clock_update(dc);
     
     RET(1);
