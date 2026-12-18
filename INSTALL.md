@@ -7,11 +7,14 @@ EWMH-compatible window manager.
 
 | Configure option | Required packages | Installed program |
 | --- | --- | --- |
-| `--gtk=3` (default) | gtk+-x11-3.0 >= 3.22 and gmodule-2.0 | fbpanel |
+| `--gtk=auto` (default) | At least one usable GTK version below | All available panels |
+| `--gtk=3` | gtk+-x11-3.0 >= 3.22 and gmodule-2.0 | fbpanel |
 | `--gtk=4` | GTK >= 4.8 with X11 or Wayland | fbpanel4 |
 | `--gtk=both` | Both sets | fbpanel and fbpanel4 |
 
-GTK 4 detects the X11 and Wayland backends at configure time.
+Auto mode checks development packages with pkg-config. For example,
+GTK 3 with X11 and GTK 4 with only Wayland can build together.
+Explicit GTK versions and requested backends must be available.
 For native Wayland, install gtk4-wayland, gtk4-layer-shell-0, wayland-client
 and wayland-scanner. The protocol XML files are included in the source tree.
 Run the panel under a compositor that supports wlr-layer-shell.
@@ -27,16 +30,15 @@ start PulseAudio or pipewire-pulse in your desktop session.
 ## User install
 
 ```sh
-./configure --gtk=both --prefix="$HOME/.local"
+./configure --prefix="$HOME/.local"
 make
 make install
-"$HOME/.local/bin/fbpanel4"
 ```
 
 ## System install
 
 ```sh
-./configure --gtk=both --prefix=/usr/local
+./configure --prefix=/usr/local
 make
 su -c 'make install'
 ```
@@ -44,6 +46,48 @@ su -c 'make install'
 The panel looks for profiles and images under the configured prefix.
 GTK 3 also loads plugins there. Run `make install` after building.
 For packaging, stage the files with `make install DESTDIR=/path/to/staging`.
+
+## Gentoo
+
+The local overlay in `packaging/gentoo` provides `x11-misc/fbpanel3p-9999`.
+This live ebuild follows the `fbpanel-gtk4-dev` branch on GitHub.
+It installs `fbpanel3` and `fbpanel4` so the original GTK 2 package can
+keep its `fbpanel` command. Both panels use `~/.config/fbpanel3`.
+
+Copy the overlay from the project directory as root. Repeat the copy
+when the ebuild changes.
+
+```sh
+install -d /var/db/repos/fbpanel3p /etc/portage/repos.conf
+cp -R packaging/gentoo/. /var/db/repos/fbpanel3p/
+```
+
+Create `/etc/portage/repos.conf/fbpanel3p.conf` with these settings.
+
+```ini
+[fbpanel3p]
+location = /var/db/repos/fbpanel3p
+auto-sync = no
+```
+
+Add `=x11-misc/fbpanel3p-9999 **` to `/etc/portage/package.accept_keywords`.
+If it is a directory, use a file named `fbpanel3p` inside it.
+
+The ebuild selects both GTK versions by default. It passes explicit
+configure options based on the `X`, `wayland` and `pulseaudio` USE flags.
+On a Wayland-only system, disable `gtk3` because it requires X11.
+To override the defaults, choose one line for `/etc/portage/package.use`.
+The `pulseaudio` flag also works with PipeWire's PulseAudio server.
+
+```text
+x11-misc/fbpanel3p gtk3 gtk4 X wayland pulseaudio
+x11-misc/fbpanel3p gtk3 -gtk4 X -wayland
+x11-misc/fbpanel3p -gtk3 gtk4 -X wayland
+```
+
+```sh
+emerge --ask --verbose x11-misc/fbpanel3p
+```
 
 ## FreeBSD and NetBSD
 

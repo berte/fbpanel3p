@@ -12,13 +12,14 @@ on the window and workspace protocols the compositor provides.
 See [INSTALL.md](INSTALL.md) for dependencies and build options.
 
 ```sh
-./configure --gtk=both --prefix="$PWD/build"
+./configure --prefix="$PWD/build"
 make
 make install
-./build/bin/fbpanel4
 ```
 
-Run `./build/bin/fbpanel` for GTK 3. Use `-C` to open settings.
+By default, configure builds every panel supported by the installed
+development packages. Run `./build/bin/fbpanel` for GTK 3 or
+`./build/bin/fbpanel4` for GTK 4. Use `-C` to open settings.
 Both versions use `~/.config/fbpanel3/default` by default. The optional
 volume plugin works with PulseAudio and PipeWire through pipewire-pulse.
 
@@ -28,6 +29,7 @@ The smoke test runs on Xvfb. The volume test needs a build with sound,
 PulseAudio, pactl, libX11 and libXtst. The Wayland test uses Sway and foot.
 
 ```sh
+python3 tests/configure.py
 python3 tests/smoke.py build/bin/fbpanel4
 python3 tests/volume.py build/bin/fbpanel4
 dbus-run-session -- tests/wayland.sh build/bin/fbpanel4

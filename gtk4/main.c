@@ -217,7 +217,7 @@ int main(int argc, char **argv)
     if (!*profile || strchr(profile, '/') || equal(profile, ".") || equal(profile, ".."))
         return 1;
     const PanelBackend *backend = NULL;
-#if defined(WAYLAND) && defined(X11)
+#if defined(WAYLAND) && defined(GTK4_X11)
     gdk_set_allowed_backends("wayland,x11");
 #elif defined(WAYLAND)
     gdk_set_allowed_backends("wayland");
@@ -228,7 +228,7 @@ int main(int argc, char **argv)
         g_printerr("fbpanel4 cannot open a supported display\n");
         return 1;
     }
-#ifdef X11
+#ifdef GTK4_X11
     if (GDK_IS_X11_DISPLAY(gdk_display_get_default()))
         backend = &x11_backend;
 #endif
@@ -236,7 +236,7 @@ int main(int argc, char **argv)
     if (GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default())) {
         if (!gtk_layer_is_supported()) {
             g_printerr("fbpanel4 requires a Wayland compositor with layer shell.\n");
-#ifdef X11
+#ifdef GTK4_X11
             g_printerr("For XWayland, set GDK_BACKEND=x11.\n");
 #endif
             return 1;

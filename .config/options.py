@@ -50,8 +50,8 @@ def init():
     opt_new("project_version", group = 'app',
         help = "Project version", metavar='VER',
         default = lambda : detect_project_version())
-    opt_new("gtk", group='app', choices=['3', '4', 'both'], default='3',
-        help="GTK version to build (3, 4 or both)")
+    opt_new("gtk", group='app', choices=['auto', '3', '4', 'both'], default='auto',
+        help="GTK version to build (default: auto, build all available versions)")
     opt_new("x11", group="app",
         help="Enable the X11 backend (required for GTK 3)",
         action=ToggleAction, default=None)
@@ -62,39 +62,67 @@ def init():
         help = "Enable sound plugin (default: autodetect)",
         action = ToggleAction, default = None)
 
-# Logic and stuff that does not require human interaction. Runs after
-# command line processing.
-# Here you can do anything you want. You can create opts, delete opts, modify
-# their values. Just bear in mind: whatever you do here will end up in
-# config.h.
+GTK3_VERSION = '--atleast-version=3.22'
+GTK4_VERSION = '--atleast-version=4.8'
+
+def resolve_gtk():
+    gtk = opt('gtk')
+    x11 = opt('x11')
+    wayland = opt('wayland')
+    if gtk == '3' and wayland:
+        raise SystemExit("--wayland requires GTK 4")
+    if gtk in ('3', 'both') and x11 is False:
+        raise SystemExit("GTK 3 requires X11. Use --gtk=4 for a Wayland-only build.")
+    if x11 is False and wayland is False:
+        raise SystemExit("Enable at least one of --wayland and --x11.")
+
+    if wayland is None:
+        wayland = (gtk != '3' and pkg_exists('gtk4-wayland', GTK4_VERSION) and
+            all(pkg_exists(pkg) for pkg in
+                ('gtk4-layer-shell-0', 'wayland-client', 'wayland-scanner')))
+
+    have_x11 = x11 is not False and pkg_exists('x11') and pkg_exists('cairo-xlib')
+    gtk4_x11 = gtk != '3' and have_x11 and pkg_exists('gtk4-x11', GTK4_VERSION)
+    if gtk == 'auto':
+        gtk3 = (have_x11 and pkg_exists('gtk+-x11-3.0', GTK3_VERSION) and
+            pkg_exists('gmodule-2.0'))
+        if x11 and not (gtk3 or gtk4_x11):
+            raise SystemExit("--x11 requires GTK with X11, Xlib and cairo-xlib")
+        if gtk3:
+            gtk = 'both' if gtk4_x11 or wayland else '3'
+        elif gtk4_x11 or wayland:
+            gtk = '4'
+        else:
+            raise SystemExit("No usable GTK backend. Install GTK 3 with X11 or GTK 4 "
+                "with X11 or Wayland and layer shell.")
+        opt_set('gtk', gtk)
+    elif gtk != '3' and x11:
+        gtk4_x11 = True
+    if gtk != '3' and not (gtk4_x11 or wayland):
+        raise SystemExit("GTK 4 requires X11 or Wayland and layer shell.")
+
+    opt_set('x11', gtk != '4' or gtk4_x11)
+    opt_set('wayland', wayland)
+    opt_new('gtk4_x11', default=gtk4_x11)
+
 def resolve():
+    resolve_gtk()
     if opt('sound') is None:
         opt_set('sound', pkg_exists('libpulse-mainloop-glib'))
     if opt('sound'):
         opt_new_from_pkg('pulse', 'libpulse-mainloop-glib')
 
-    if opt('wayland') is None:
-        opt_set('wayland', opt('gtk') != '3' and all(pkg_exists(pkg) for pkg in
-            ('gtk4-wayland', 'gtk4-layer-shell-0', 'wayland-scanner')))
     if opt('wayland'):
-        if opt('gtk') == '3':
-            raise SystemExit("--wayland requires --gtk=4 or --gtk=both")
         opt_new_from_pkg('layer', 'gtk4-layer-shell-0')
         opt_new_from_pkg('gdk_wl', 'gtk4-wayland')
         opt_new_from_pkg('wl', 'wayland-client')
         opt_new_from_pkg('scanner', 'wayland-scanner', ['wayland_scanner'])
 
-    if opt('x11') is None:
-        opt_set('x11', opt('gtk') != '4' or pkg_exists('gtk4-x11'))
-    if not opt('x11') and opt('gtk') != '4':
-        raise SystemExit("GTK 3 requires X11. Use --gtk=4 for a Wayland-only build.")
-    if not (opt('wayland') or opt('x11')):
-        raise SystemExit("Enable at least one of --wayland and --x11.")
     if opt('gtk') in ('3', 'both'):
-        opt_new_from_pkg('gtk3', 'gtk+-x11-3.0', pversion='--atleast-version=3.22')
+        opt_new_from_pkg('gtk3', 'gtk+-x11-3.0', pversion=GTK3_VERSION)
         opt_new_from_pkg('gmodule2', 'gmodule-2.0')
     if opt('gtk') in ('4', 'both'):
-        opt_new_from_pkg('gtk4', 'gtk4-x11' if opt('x11') else 'gtk4-wayland', pversion='--atleast-version=4.8')
+        opt_new_from_pkg('gtk4', 'gtk4-x11' if opt('gtk4_x11') else 'gtk4-wayland', pversion=GTK4_VERSION)
     if opt('x11'):
         opt_new_from_pkg('cairo_xlib', 'cairo-xlib')
         opt_new_from_pkg('x11', 'x11')
@@ -118,7 +146,10 @@ def detect_project_version():
 def report():
     str = "Configuration:\n"
     str += "  GTK " + opt("gtk") + "\n"
-    str += "  X11: " + ("yes" if opt("x11") else "no") + "\n"
+    if opt('gtk') == 'both' and not opt('gtk4_x11'):
+        str += "  X11: GTK 3 only\n"
+    else:
+        str += "  X11: " + ("yes" if opt("x11") else "no") + "\n"
     str += "  Wayland: " + ("yes" if opt("wayland") else "no") + "\n"
     str += "  Sound plugin:  "
     if opt('sound'):

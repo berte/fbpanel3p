@@ -11,7 +11,7 @@
 #define TASK_DEFAULT_WIDTH_PX 150
 #define TASK_AVERAGE_CHAR_PX 8
 #define AUTOHIDE_DELAY_SEC 1
-#ifdef X11
+#ifdef GTK4_X11
 #include <gdk/x11/gdkx.h>
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
@@ -42,7 +42,7 @@ struct Panel {
     gboolean dynamic, autohide, hidden;
     gint64 last_hover;
     GMainLoop *loop;
-#ifdef X11
+#ifdef GTK4_X11
     guint timer;
     Display *display;
     Window root, xid;
@@ -96,7 +96,7 @@ static inline void request_length(Panel *p, GtkWidget *w, int length)
     gtk_widget_set_size_request(w, horizontal(p) ? length : -1, horizontal(p) ? -1 : length);
 }
 
-#ifdef X11
+#ifdef GTK4_X11
 static inline Atom atom(Panel *p, const char *name)
 {
     return XInternAtom(p->display, name, False);
@@ -110,7 +110,7 @@ void launch(const char *command);
 GtkWidget *panel_image(xconf *config, const char *fallback, int size);
 GtkWidget *make_widget(Panel *p, const char *type, xconf *config);
 GtkWidget *monitor_new(Panel *p, const char *type, xconf *config);
-#ifdef X11
+#ifdef GTK4_X11
 extern const PanelBackend x11_backend;
 GtkWidget *desktop_new(Panel *p, const char *type, xconf *config);
 void desktop_update(Panel *p);
