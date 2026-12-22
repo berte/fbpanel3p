@@ -49,10 +49,10 @@ For packaging, stage the files with `make install DESTDIR=/path/to/staging`.
 
 ## Gentoo
 
-The local overlay in `packaging/gentoo` provides `x11-misc/fbpanel3p-9999`.
-This live ebuild follows the `master` branch on GitHub.
-It requires Python 3.13 or newer at build time.
-It installs `fbpanel3` and `fbpanel4` so the original GTK 2 package can
+The local overlay in `packaging/gentoo` provides a snapshot and a live ebuild.
+`1.0_pre20261222-r1` uses commit `c468ac6`. The live ebuild (`9999`) follows
+the `master` branch. Both ebuilds require Python 3.13 or newer.
+The commands are `fbpanel3` and `fbpanel4` so the original GTK 2 package can
 keep its `fbpanel` command. Both panels use `~/.config/fbpanel3`.
 
 Copy the overlay from the project directory as root. Repeat the copy
@@ -71,14 +71,18 @@ location = /var/db/repos/fbpanel3p
 auto-sync = no
 ```
 
-Add `=x11-misc/fbpanel3p-9999 **` to `/etc/portage/package.accept_keywords`.
-If it is a directory, use a file named `fbpanel3p` inside it.
+On stable amd64, add `=x11-misc/fbpanel3p-1.0_pre20261222-r1 ~amd64` to
+`/etc/portage/package.accept_keywords`. For the live ebuild, use
+`=x11-misc/fbpanel3p-9999 **` instead. If the path is a directory,
+use a file named `fbpanel3p` inside it.
 
-The ebuild selects both GTK versions by default. It passes explicit
-configure options based on the `X`, `wayland` and `pulseaudio` USE flags.
+The default build includes both panels. Choose GTK 3 for loadable
+X11 plugins or GTK 4 for native Wayland support. GTK 4 also runs on X11.
+The `X`, `wayland` and `pulseaudio` USE flags select the backends and
+volume control.
 On a Wayland-only system, disable `gtk3` because it requires X11.
 To override the defaults, choose one line for `/etc/portage/package.use`.
-The `pulseaudio` flag also works with PipeWire's PulseAudio server.
+The `pulseaudio` flag uses libpulse with PulseAudio or pipewire-pulse.
 
 ```text
 x11-misc/fbpanel3p gtk3 gtk4 X wayland pulseaudio
