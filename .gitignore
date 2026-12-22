@@ -4,3 +4,4 @@ repl.py
 .config/*.pyc
 /build/
 /tests/genmon
+/tests/bsd

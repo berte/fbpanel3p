@@ -3,7 +3,7 @@
 #ifndef POWER_SUPPLY_H
 #define POWER_SUPPLY_H
 
-#include <glib-2.0/glib.h>
+#include <glib.h>
 
 /* Struct representing AC power supply. */
 typedef struct {

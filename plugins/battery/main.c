@@ -1,8 +1,8 @@
 // Time-stamp: < main.c (2015-12-04 19:02) >
 // run with: make -k -f Makefile-test valgrind
 
-#include <glib-2.0/glib.h>
-#include <glib-2.0/glib/gprintf.h>
+#include <glib.h>
+#include <glib/gprintf.h>
 
 #include "power_supply.h"
 

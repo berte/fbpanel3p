@@ -1,6 +1,6 @@
 # Installation
 
-Build with a C compiler, GNU make, Python 3 and pkg-config.
+Build with a GNU C17 compatible compiler, GNU make, Python 3 and pkg-config.
 Install the development packages for the selected backends.
 X11 builds need Xlib and Cairo with Xlib. Run them under an
 EWMH-compatible window manager.
@@ -102,9 +102,8 @@ run these commands from the source directory.
 ```sh
 ./configure --gtk=both --x11 --no-wayland --no-sound --prefix="$PWD/build"
 gmake
+gmake check-bsd
 gmake install
-cc tests/bsd.c -o build/bsd-test $(pkg-config --cflags --libs glib-2.0)
-./build/bsd-test
 ```
 
 The memory monitor counts free and inactive pages as available.

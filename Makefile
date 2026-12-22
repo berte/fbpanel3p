@@ -11,6 +11,7 @@ ifneq ($(GTK),3)
 SUBDIRS += gtk4
 endif
 
+CLEANLIST += tests/genmon tests/bsd
 include $(TOPDIR)/.config/rules.mk
 
 LICENSEDIR := $(DESTDIR)$(DATADIR)/licenses
@@ -23,7 +24,7 @@ ifdef WAYLAND
 	$Qinstall -m 644 gtk4/protocol/*.xml $(LICENSEDIR)/gtk4/protocol/
 endif
 
-.PHONY: check
+.PHONY: check check-bsd
 check: tests/genmon
 	python3 tests/configure.py
 	./tests/genmon
@@ -31,7 +32,12 @@ check: tests/genmon
 tests/genmon: tests/genmon.c plugins/genmon/format.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(shell pkg-config --cflags --libs pango)
 
-CLEANLIST += tests/genmon
+check-bsd: check tests/bsd
+	./tests/bsd
+
+tests/bsd: tests/bsd.c panel/defaults.h plugins/cpu/bsd.h plugins/mem/bsd.h plugins/net/interface.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(shell pkg-config --cflags --libs glib-2.0)
 
 help_target ::
 	@echo "check - test configure and genmon without a display"
+	@echo "check-bsd - also test CPU, memory and network counters on FreeBSD and NetBSD"
