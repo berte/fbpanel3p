@@ -58,6 +58,13 @@ Plugin {
 Plugin {
     type = genmon
     config {
+        Command = printf 'A&B <C>'
+        TextFmt = <b>%s</b> %%
+    }
+}
+Plugin {
+    type = genmon
+    config {
         Command = printf Hello
     }
 }

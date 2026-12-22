@@ -23,6 +23,23 @@ development packages. Run `./build/bin/fbpanel` for GTK 3 or
 Both versions use `~/.config/fbpanel3/default` by default. The optional
 volume plugin works with PulseAudio and PipeWire through pipewire-pulse.
 
+## Format command output
+
+The genmon plugin accepts Pango markup in `TextFmt`. Use one `%s` for the
+command output and `%%` for a percent sign. The panel escapes the output
+and falls back to `TextSize` and `TextColor` if the format is missing
+or invalid.
+
+```text
+Plugin {
+    type = genmon
+    config {
+        Command = date +%R
+        TextFmt = <b>%s</b>
+    }
+}
+```
+
 ## Tests
 
 The smoke test runs on Xvfb. The volume test needs a build with sound,
@@ -30,6 +47,8 @@ PulseAudio, pactl, libX11 and libXtst. The Wayland test uses Sway and foot.
 
 ```sh
 python3 tests/configure.py
+cc tests/genmon.c $(pkg-config --cflags --libs pango) -o build/test-genmon
+./build/test-genmon
 python3 tests/smoke.py build/bin/fbpanel4
 python3 tests/volume.py build/bin/fbpanel4
 dbus-run-session -- tests/wayland.sh build/bin/fbpanel4
