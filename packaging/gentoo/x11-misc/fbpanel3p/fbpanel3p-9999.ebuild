@@ -3,7 +3,7 @@
 
 EAPI=8
 
-PYTHON_COMPAT=( python3_{12..15} )
+PYTHON_COMPAT=( python3_{13..15} )
 
 inherit edo flag-o-matic git-r3 python-any-r1 toolchain-funcs
 
@@ -14,7 +14,7 @@ EGIT_BRANCH="fbpanel-gtk4-dev"
 
 LICENSE="GPL-2 MIT gtk3? ( GPL-2+ LGPL-2+ )"
 SLOT="0"
-IUSE="+gtk3 +gtk4 pulseaudio wayland X"
+IUSE="+gtk3 +gtk4 pulseaudio wayland +X"
 REQUIRED_USE="
 	|| ( gtk3 gtk4 )
 	|| ( X wayland )

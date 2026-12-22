@@ -51,6 +51,7 @@ For packaging, stage the files with `make install DESTDIR=/path/to/staging`.
 
 The local overlay in `packaging/gentoo` provides `x11-misc/fbpanel3p-9999`.
 This live ebuild follows the `fbpanel-gtk4-dev` branch on GitHub.
+It requires Python 3.13 or newer at build time.
 It installs `fbpanel3` and `fbpanel4` so the original GTK 2 package can
 keep its `fbpanel` command. Both panels use `~/.config/fbpanel3`.
 
