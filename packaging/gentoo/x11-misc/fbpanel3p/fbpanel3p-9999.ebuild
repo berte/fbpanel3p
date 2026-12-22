@@ -10,7 +10,7 @@ inherit edo flag-o-matic git-r3 python-any-r1 toolchain-funcs
 DESCRIPTION="Lightweight GTK desktop panel for X11 and Wayland"
 HOMEPAGE="https://github.com/berte/fbpanel3p"
 EGIT_REPO_URI="https://github.com/berte/fbpanel3p.git"
-EGIT_BRANCH="fbpanel-gtk4-dev"
+EGIT_BRANCH="master"
 
 LICENSE="GPL-2 MIT gtk3? ( GPL-2+ LGPL-2+ )"
 SLOT="0"
