@@ -12,6 +12,6 @@ logo.png
 
 install :
 	$Qinstall -d $(DESTDIR)$(DATADIR)/images
-	$Qinstall $(IMAGES) $(DESTDIR)$(DATADIR)/images
+	$Qinstall -m 644 $(IMAGES) $(DESTDIR)$(DATADIR)/images
 
 include $(TOPDIR)/.config/rules.mk

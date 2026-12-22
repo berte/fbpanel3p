@@ -3,3 +3,4 @@ config.h
 repl.py
 .config/*.pyc
 /build/
+/tests/genmon

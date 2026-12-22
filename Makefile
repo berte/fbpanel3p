@@ -22,3 +22,16 @@ ifdef WAYLAND
 	$Qinstall -d $(LICENSEDIR)/gtk4/protocol
 	$Qinstall -m 644 gtk4/protocol/*.xml $(LICENSEDIR)/gtk4/protocol/
 endif
+
+.PHONY: check
+check: tests/genmon
+	python3 tests/configure.py
+	./tests/genmon
+
+tests/genmon: tests/genmon.c plugins/genmon/format.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< $(shell pkg-config --cflags --libs pango)
+
+CLEANLIST += tests/genmon
+
+help_target ::
+	@echo "check - test configure and genmon without a display"

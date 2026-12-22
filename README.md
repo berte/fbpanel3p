@@ -42,13 +42,13 @@ Plugin {
 
 ## Tests
 
-The smoke test runs on Xvfb. The volume test needs a build with sound,
-PulseAudio, pactl, libX11 and libXtst. The Wayland test uses Sway and foot.
+Run `make check` after configure to test GTK selection and genmon formatting
+without a display. The smoke test runs on Xvfb. The volume test needs a
+build with sound, PulseAudio, pactl, libX11 and libXtst.
+The Wayland test uses Sway and foot.
 
 ```sh
-python3 tests/configure.py
-cc tests/genmon.c $(pkg-config --cflags --libs pango) -o build/test-genmon
-./build/test-genmon
+make check
 python3 tests/smoke.py build/bin/fbpanel4
 python3 tests/volume.py build/bin/fbpanel4
 dbus-run-session -- tests/wayland.sh build/bin/fbpanel4

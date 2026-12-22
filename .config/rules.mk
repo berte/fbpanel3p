@@ -165,6 +165,9 @@ endif
 ifneq ($(origin DEBUG),undefined)
 override CFLAGS += -g3
 endif
+ifeq ($(filter -std=%,$(CFLAGS) $(CFLAGS_EXTRA)),)
+override CFLAGS += -std=gnu17
+endif
 override CFLAGS += -I$(TOPDIR) $(CFLAGS_EXTRA)
 
 # Produce local obj name from C file path

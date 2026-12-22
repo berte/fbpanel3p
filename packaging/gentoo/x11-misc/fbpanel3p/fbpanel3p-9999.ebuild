@@ -5,7 +5,7 @@ EAPI=8
 
 PYTHON_COMPAT=( python3_{13..15} )
 
-inherit edo flag-o-matic git-r3 python-any-r1 toolchain-funcs
+inherit edo git-r3 python-any-r1 toolchain-funcs
 
 DESCRIPTION="Lightweight GTK desktop panel for X11 and Wayland"
 HOMEPAGE="https://github.com/berte/fbpanel3p"
@@ -24,6 +24,7 @@ REQUIRED_USE="
 
 RDEPEND="
 	dev-libs/glib:2
+	x11-libs/pango
 	gtk3? (
 		x11-libs/gdk-pixbuf:2
 		>=x11-libs/gtk+-3.22:3[X]
@@ -57,7 +58,6 @@ src_prepare() {
 
 src_configure() {
 	tc-export CC
-	append-cflags -std=gnu17
 	local gtk=both
 	use gtk3 || gtk=4
 	use gtk4 || gtk=3
@@ -74,12 +74,15 @@ src_configure() {
 		$(usex pulseaudio --sound --no-sound)
 }
 
+src_test() {
+	emake check
+}
+
 src_install() {
 	emake DESTDIR="${D}" install
 	if use gtk3; then
 		mv "${ED}"/usr/bin/{fbpanel,fbpanel3} || die
 		mv "${ED}"/usr/share/man/man1/{fbpanel,fbpanel3}.1 || die
 	fi
-	chmod 0644 "${ED}"/usr/share/"${PN}"/images/* || die
 	dodoc README.md CHANGELOG.md CREDITS
 }
