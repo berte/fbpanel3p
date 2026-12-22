@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
 #include "fbpanel.h"
 #include <gtk4-layer-shell.h>
 #include <gdk/wayland/gdkwayland.h>

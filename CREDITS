@@ -1,6 +1,7 @@
-I'd like to thank GNOME project. I learn a lot from its code
-and some pieces were used in fbpanel. Correct for version 3.0,
-systray code and wm icon code were copied from GNOME
+The system tray uses code from GNOME Panel's notification area.
+Thanks to Anders Carlsson, Havoc Pennington and Red Hat, Inc.
+Earlier versions used window icon helpers from Havoc Pennington's
+work on libwnck.
 
 Credits to all people who contributed by writing code and solving
 bugs. 
@@ -16,6 +17,3 @@ Credits and lot of thanks to Peter Zelezny <zed@linuxpower.org>
 an author of fspanel (see http://www.chatjunkies.org/fspanel/
                        or http://freshmeat.net/projects/fspanel/)
 The first version of fBpanel was started as hacking around fSpanel :-)
-
-Nice battery icons for battery meter plugin were taken
-from http://rocketdock.com/addon/docklets/9523

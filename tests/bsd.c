@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
 /* Check the counters shared by the GTK 3 plugins and GTK 4 monitors. */
 #include <glib.h>
 #include "../panel/defaults.h"

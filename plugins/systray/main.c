@@ -1,3 +1,12 @@
+/*
+ * Notification callbacks adapted from GNOME Panel's notification area.
+ * Copyright (C) 2002 Red Hat, Inc.
+ *
+ * These portions are free software under the GNU General Public License
+ * version 2 or (at your option) any later version, without any warranty.
+ * See LICENSE for details.
+ */
+
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>

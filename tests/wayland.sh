@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
 # Run under dbus-run-session with a Wayland-enabled GTK 4 build.
 set -eu
 screen_width=1280

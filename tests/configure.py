@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Check GTK selection with isolated pkg-config files."""
 
 import os

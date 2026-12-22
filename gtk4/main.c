@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
 #include <locale.h>
 #include <signal.h>
 #include <glib-unix.h>

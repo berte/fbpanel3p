@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Exercise the panel against a private PulseAudio server and two null sinks."""
 
 from contextlib import contextmanager

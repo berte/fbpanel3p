@@ -438,7 +438,7 @@ about()
     gtk_show_about_dialog(NULL,
         "authors", authors,
         "comments", "Lightweight GTK+3 desktop panel",
-        "license", "GPLv2",
+        "license-type", GTK_LICENSE_GPL_2_0_ONLY,
         "program-name", PROJECT_NAME,
         "version", PROJECT_VERSION,
         "website", "http://fbpanel.sf.net",

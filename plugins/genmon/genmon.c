@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
 /* genmon_priv.c -- Generic monitor plugin for fbpanel
  *
  * Copyright (C) 2007 Davide Truffa <davide@catoblepa.org>

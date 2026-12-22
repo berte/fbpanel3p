@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
 #ifndef FBPANEL4_H
 #define FBPANEL4_H
 

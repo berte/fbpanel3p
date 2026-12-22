@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
 #include "fbpanel.h"
 
 enum { TRAY_DOCK, TRAY_BEGIN_MESSAGE, TRAY_CANCEL_MESSAGE };

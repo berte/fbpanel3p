@@ -2,8 +2,7 @@
 
 TOPDIR := ../..
 
-tray_src = egg-marshal.c \
-    eggtraymanager.c \
+tray_src = eggtraymanager.c \
     fixedtip.c \
     main.c
 tray_cflags = -DPLUGIN $(GTK3_CFLAGS) 

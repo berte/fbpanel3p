@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 ## miniconf makefiles ## 1.1 ##
 
 TOPDIR := ..

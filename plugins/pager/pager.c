@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
 /* pager.c -- pager module of fbpanel project
  *
  * Copyright (C) 2002-2003 Anatoly Asviyan <aanatoly@users.sf.net>

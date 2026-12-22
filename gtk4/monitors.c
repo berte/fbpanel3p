@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
+#include "../plugins/battery/icon.h"
 #include "../plugins/net/interface.h"
 #include "fbpanel.h"
 
@@ -7,7 +10,6 @@
 #define BATTERY_UPDATE_MS 5000
 #define POLL_LIMIT_SEC (G_TIME_SPAN_DAY / G_TIME_SPAN_SECOND)
 #define DEFAULT_RATE_KIB_S 100
-#define BATTERY_ICON_STEPS 8
 
 #if defined(__FreeBSD__) || defined(__NetBSD__)
 #include "../plugins/cpu/bsd.h"
@@ -181,16 +183,15 @@ static void battery(Monitor *m)
         g_file_get_contents(file, &status, NULL, NULL);
         if (status)
             g_strstrip(status);
-        g_autofree char *icon = g_strdup_printf("battery_%s%u",
-            equal(status, "Charging") ? "charging_" : "",
-            (unsigned)MIN(n * BATTERY_ICON_STEPS / 100, BATTERY_ICON_STEPS));
-        gtk_image_set_from_icon_name(GTK_IMAGE(m->widget), icon);
+        g_autoptr(GIcon) icon = battery_icon(n, equal(status, "Charging"), TRUE);
+        gtk_image_set_from_gicon(GTK_IMAGE(m->widget), icon);
         g_autofree char *tip = g_strdup_printf("%s  %" G_GUINT64_FORMAT "%%  %s",
             entry, n, status ? status : "");
         gtk_widget_set_tooltip_text(m->widget, tip);
         return;
     }
-    gtk_image_set_from_icon_name(GTK_IMAGE(m->widget), "battery_na");
+    g_autoptr(GIcon) icon = battery_icon(0, FALSE, FALSE);
+    gtk_image_set_from_gicon(GTK_IMAGE(m->widget), icon);
     gtk_widget_set_tooltip_text(m->widget, "No battery");
 }
 

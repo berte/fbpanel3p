@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: LGPL-2.0-or-later */
+
 /* eggtraymanager.c
  * Copyright (C) 2002 Anders Carlsson <andersca@gnu.org>
  *
@@ -25,7 +27,6 @@
 #include <gtk/gtkx.h>
 #include <gtk/gtk.h>
 #include "eggtraymanager.h"
-#include "eggmarshalers.h"
 
 //#define DEBUGPRN
 #include "dbg.h"
@@ -134,7 +135,7 @@ egg_tray_manager_class_init (EggTrayManagerClass *klass)
               G_SIGNAL_RUN_LAST,
               G_STRUCT_OFFSET (EggTrayManagerClass, message_sent),
               NULL, NULL,
-              _egg_marshal_VOID__OBJECT_STRING_LONG_LONG,
+              g_cclosure_marshal_generic,
               G_TYPE_NONE, 4,
               GTK_TYPE_SOCKET,
               G_TYPE_STRING,
@@ -146,7 +147,7 @@ egg_tray_manager_class_init (EggTrayManagerClass *klass)
               G_SIGNAL_RUN_LAST,
               G_STRUCT_OFFSET (EggTrayManagerClass, message_cancelled),
               NULL, NULL,
-              _egg_marshal_VOID__OBJECT_LONG,
+              g_cclosure_marshal_generic,
               G_TYPE_NONE, 2,
               GTK_TYPE_SOCKET,
               G_TYPE_LONG);

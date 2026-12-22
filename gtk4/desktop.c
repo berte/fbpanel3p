@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
 #include "fbpanel.h"
 #include "neticon.h"
 #include <cairo-xlib.h>

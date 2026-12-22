@@ -1,5 +1,7 @@
 #include "misc.h"
-#include "../meter/meter.h"
+#include "plugin.h"
+#include "panel.h"
+#include "icon.h"
 #include <sys/ioctl.h>
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -10,10 +12,9 @@
 //#define DEBUGPRN
 #include "dbg.h"
 
-static meter_class *k;
-
 typedef struct {
-    meter_priv meter;
+    plugin_instance plugin;
+    GtkWidget *image;
     int timer;
     gfloat level;
     gboolean charging;
@@ -21,37 +22,6 @@ typedef struct {
 } battery_priv;
 
 static gboolean battery_update_os(battery_priv *c);
-
-static gchar *batt_working[] = {
-    "battery_0",
-    "battery_1",
-    "battery_2",
-    "battery_3",
-    "battery_4",
-    "battery_5",
-    "battery_6",
-    "battery_7",
-    "battery_8",
-    NULL
-};
-
-static gchar *batt_charging[] = {
-    "battery_charging_0",
-    "battery_charging_1",
-    "battery_charging_2",
-    "battery_charging_3",
-    "battery_charging_4",
-    "battery_charging_5",
-    "battery_charging_6",
-    "battery_charging_7",
-    "battery_charging_8",
-    NULL
-};
-
-static gchar *batt_na[] = {
-    "battery_na",
-    NULL
-};
 
 #if defined __linux__
 #include "os_linux.c"
@@ -69,22 +39,19 @@ battery_update_os(battery_priv *c)
 static gboolean
 battery_update(battery_priv *c)
 {
-    gchar **i;
-
     ENTER;
     battery_update_os(c);
     if (c->exist) {
-        i = c->charging ? batt_charging : batt_working;
         g_autofree char *buf = g_strdup_printf("<b>Battery:</b> %d%%%s",
             (int) c->level, c->charging ? "\nCharging" : "");
-        gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid, buf);
+        gtk_widget_set_tooltip_markup(c->plugin.pwid, buf);
     } else {
-        i = batt_na;
-        gtk_widget_set_tooltip_markup(((plugin_instance *)c)->pwid,
-            "Runing on AC\nNo battery found");
+        gtk_widget_set_tooltip_markup(c->plugin.pwid,
+            "Running on AC\nNo battery found");
     }
-    k->set_icons(&c->meter, i);
-    k->set_level(&c->meter, c->level);
+    g_autoptr(GIcon) icon = battery_icon(CLAMP(c->level, 0, BATTERY_FULL_PERCENT),
+        c->charging, c->exist);
+    gtk_image_set_from_gicon(GTK_IMAGE(c->image), icon, GTK_ICON_SIZE_BUTTON);
     RET(TRUE);
 }
 
@@ -95,11 +62,11 @@ battery_constructor(plugin_instance *p)
     battery_priv *c;
 
     ENTER;
-    if (!(k = class_get("meter")))
-        RET(0);
-    if (!PLUGIN_CLASS(k)->constructor(p))
-        RET(0);
     c = (battery_priv *) p;
+    c->image = gtk_image_new();
+    gtk_image_set_pixel_size(GTK_IMAGE(c->image), p->panel->max_elem_height);
+    gtk_container_add(GTK_CONTAINER(p->pwid), c->image);
+    gtk_widget_show(c->image);
     c->timer = g_timeout_add(BATTERY_UPDATE_MS, (GSourceFunc) battery_update, c);
     battery_update(c);
     RET(1);
@@ -113,8 +80,6 @@ battery_destructor(plugin_instance *p)
     ENTER;
     if (c->timer)
         g_source_remove(c->timer);
-    PLUGIN_CLASS(k)->destructor(p);
-    class_put("meter");
     RET();
 }
 

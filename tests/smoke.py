@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
 """Run an installed fbpanel on a private X server."""
 
 from contextlib import contextmanager

@@ -12,7 +12,7 @@ HOMEPAGE="https://github.com/berte/fbpanel3p"
 EGIT_REPO_URI="https://github.com/berte/fbpanel3p.git"
 EGIT_BRANCH="fbpanel-gtk4-dev"
 
-LICENSE="GPL-2+ LGPL-2+ MIT"
+LICENSE="GPL-2 MIT gtk3? ( GPL-2+ LGPL-2+ )"
 SLOT="0"
 IUSE="+gtk3 +gtk4 pulseaudio wayland X"
 REQUIRED_USE="

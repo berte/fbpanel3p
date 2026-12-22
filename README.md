@@ -34,3 +34,10 @@ python3 tests/smoke.py build/bin/fbpanel4
 python3 tests/volume.py build/bin/fbpanel4
 dbus-run-session -- tests/wayland.sh build/bin/fbpanel4
 ```
+
+## License
+
+fbpanel3+ is distributed as a combined program under the
+[GNU GPL version 2 only](LICENSE). Individual files retain their own
+terms. See [LICENSING.md](LICENSING.md) for the upstream notices and
+the terms covering third-party code.
