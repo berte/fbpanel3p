@@ -1,3 +1,4 @@
+#include "../plugins/genmon/format.h"
 #include "../plugins/net/interface.h"
 #include "fbpanel.h"
 
@@ -207,7 +208,7 @@ static void command_done(GObject *source, GAsyncResult *result, gpointer data)
     Monitor *m = g_object_get_data(G_OBJECT(label), "monitor");
     g_clear_object(&m->process);
     if (ok && out) {
-        g_autofree char *markup = g_markup_printf_escaped("<span size='%s' foreground='%s'>%s</span>",
+        g_autofree char *markup = genmon_markup(value(m->config, "textfmt", NULL),
             value(m->config, "textsize", "medium"), value(m->config, "textcolor", "darkblue"),
             g_strchomp(out));
         gtk_label_set_markup(GTK_LABEL(label), markup);
